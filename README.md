@@ -56,6 +56,15 @@ Lucia is a core component of the **Wakanda Technologies 4.0 Generation**.
 > [!TIP]
 > **Deep Dive**: For a detailed explanation of the **Nara Spatial Canvas**, the **Hybrid Orchestration Model**, and the **UOE (Universal Optimization Engine)**, read the [ARCHITECTURE.md](ARCHITECTURE.md) guide.
 
+## Position Layer
+
+The fourth-wave placement this browser is built to serve is graded against bands published in
+[quantum-web-standards/WAVE-LADDER.md](https://github.com/aevov/quantum-web-standards/blob/main/WAVE-LADDER.md), and the position behind those bands is published as seven papers
+in [aevov/philosophy-of-intelligence](https://github.com/aevov/philosophy-of-intelligence), whose attribution record names Ifá cosmology as the root and whose
+pages are carried on [spaces/wpwakanda/philosophy-of-intelligence](https://huggingface.co/spaces/wpwakanda/philosophy-of-intelligence).
+[aevov/physics-of-intelligence](https://github.com/aevov/physics-of-intelligence) states the conditions. Lucia Browser states a client implementation and
+adds no premise to that position.
+
 ## 📄 License
 This repository uses a **Hybrid Licensing Model**:
 - **Browser Shell & UI**: [MIT License](LICENSE)
