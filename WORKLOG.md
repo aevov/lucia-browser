@@ -276,3 +276,28 @@ profile and the paragraph that separates the setting it grades from the count th
 
 Open: the two counts for a build made under these settings. They belong to the next run and the
 next filing, not to the commit that adds them.
+
+## 2026-12-15 — what the stripped build discloses (closing read for task #21, run 49642144085)
+
+The section above ends with a number that belongs to the next run. Here it is, read from the
+artifact that run built for `0c7e659`.
+
+| Read | Result |
+| --- | --- |
+| `gh run view 49642144085 --json status,conclusion,jobs` | `completed` / `success`. The `tauri bundle (deb)` job lists 16 steps, all `success`, including the new `report what the binary discloses` between `bundle the deb` and `report the artifact` |
+| `gh run download 49642144085 -n lucia-deb -D /mnt/cr8os-data/tmp/lucia-deb-0c7e659` | `Lucia_0.1.0_amd64.deb`, 2,587,848 bytes, sha256 `35fadb7ea220a0d0e8ed64b307afab2bb5595b5108af9edfbc9710c06d98eb80`. The deb from run 49638124907 was 3,313,794 bytes, so 725,946 bytes less |
+| `dpkg-deb -x` then `stat -c %s` on `usr/bin/lucia-browser` | 6,610,504 bytes against 12,153,968 in the earlier artifact: 45.6 % smaller from `strip = true` alone |
+| `nm --defined-only` and `readelf -S \| grep -c '\.symtab'` on that binary | 0 defined symbols, 0 `.symtab` sections, and `nm` answers `no symbols`. Against 28,589 defined symbols and one `.symtab` before the profile was moved into this manifest |
+| `strings -n 8` on that binary | 0 lines begin `/home`. 262 begin `/cargo`, which is what `/home/runner/.cargo` was remapped to, and 6 contain `/build/lucia`, the checkout's replacement. The build machine is no longer named in the artifact |
+| `dpkg-deb -f` and `dpkg-deb -c` | `Package: lucia`, `Version: 0.1.0`, `Installed-Size: 6729`, `Depends: libwebkit2gtk-4.1-0, libwebkit2gtk-4.1-0, libgtk-3-0`. Payload unchanged: the binary, `usr/share/applications/Lucia.desktop` (171 bytes), the icons |
+| `ldd` on the extracted binary, run on this host | 0 lines report `not found`; `libwebkit2gtk-4.1.so.0` and `libgtk-3.so.0` resolve to `/lib/x86_64-linux-gnu`. This says the linked library set is one this machine satisfies; it is not the GUI launch test, which is row a7 |
+
+Scratch for this read: `du -sb /mnt/cr8os-data/tmp/lucia-deb-0c7e659` reads 9,405,045 bytes, the
+deb plus its extraction. `df -B1 --output=source,avail /mnt/cr8os-data` read
+`/dev/sda1` 2,772,676,608 B after that write, from the same command as the measurement.
+
+The community line's disclosure is therefore closed at the artifact level: what a user can learn
+from `Lucia_0.1.0_amd64.deb` is now what the published MIT and GPL sources already state. The
+installed proprietary build is a different case and is untouched by this repository — `/usr/bin/luci-browser`
+still answers 101,526 symbols and 1,131 strings beginning `/home/baba`, and the same two settings
+close it there.

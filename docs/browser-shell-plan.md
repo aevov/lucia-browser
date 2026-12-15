@@ -25,9 +25,13 @@ with `failed to build bundler settings: invalid category` because `bundle.catego
 `node tools/check-bundle-config.mjs` grades eleven rows over that config, the capability file, the
 icons, `src/`, the bundle manifest's release profile and the bundle job's compiler flags on this
 machine, before a runner spends minutes compiling to discover the same
-class of mistake. Run 49638124907 carried the fix and produced `Lucia_0.1.0_amd64.deb`,
-3,313,794 bytes, sha256 `500d6074a4d3799e8d0ba92ed0524875fb639046b5a6d9223e86b0b9c658023c`; the
-read of that run is in `WORKLOG.md`. Section 1
+class of mistake. Run 49638124907 carried that correction and produced `Lucia_0.1.0_amd64.deb`,
+3,313,794 bytes, sha256 `500d6074a4d3799e8d0ba92ed0524875fb639046b5a6d9223e86b0b9c658023c`, with
+29,132 symbol entries and 261 strings beginning `/home/runner`. Run 49642144085 carried the release
+profile into the manifest the bundle build actually reads and produced the current artifact:
+`Lucia_0.1.0_amd64.deb`, 2,587,848 bytes, sha256
+`35fadb7ea220a0d0e8ed64b307afab2bb5595b5108af9edfbc9710c06d98eb80`, 0 defined symbols and 0 strings
+beginning `/home`. Both reads are in `WORKLOG.md`. Section 1
 below is the read taken before the shell landed, so its crate count is one short of the tree
 today and its statement that no `src/` or `src-tauri/` exists is a statement about that
 earlier tree.

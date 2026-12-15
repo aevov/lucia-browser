@@ -142,9 +142,18 @@ gh run view <run-id> --log | grep -E 'Built application at|failed to build bundl
 
 `gh run list` does not accept `jobs` in its `--json` field list, so the step-by-step read is a
 separate `gh run view`. Expected from the job read: `compile the bundle binary`,
-`bundle the deb`, `report the artifact` and `Run actions/upload-artifact@v4` all `success`.
+`bundle the deb`, `report what the binary discloses`, `report the artifact` and
+`Run actions/upload-artifact@v4` all `success`.
 Expected from the log read: one `Built application at:` line naming the binary and no
 `failed to build bundler settings` line, which is how run 49632280172 ended at step 8.
+
+The `report what the binary discloses` step writes its counts into `$GITHUB_STEP_SUMMARY`, and
+`gh api repos/aevov/lucia-browser/actions/runs/<run-id>/summary` answers `404 Not Found` from this
+host for a run whose job list the same client reads correctly, so the summary is not the place to
+read them from. The artifact is: `gh run download <run-id> -n lucia-deb`, then `dpkg-deb -x`, then
+`nm --defined-only <binary> | wc -l` and `strings -n 8 <binary> | grep -c '^/home'`. Run
+49642144085 answered 0 and 0 against 28,589 and 261 for run 49638124907, which is the pair a later
+release is compared against.
 
 Copy into the next `WORKLOG.md` section: the run id, the deb's path and byte count, its
 sha256, and the artifact link. The commit that adds a release cannot carry the read of the run
