@@ -6,6 +6,7 @@ members = [
     "crates/quantumfs",
     "crates/io-uring-layer",
     "crates/cod-client",
+    "crates/qns-client",
 ]
 
 [profile.release]

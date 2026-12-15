@@ -1,0 +1,11 @@
+[package]
+name = "qns-client"
+version = "0.1.0"
+edition = "2021"
+description = "Quantum Name System reads for the Lucia browser: record decoding, BIP-340 verification and the .q proxy path."
+license = "GPL-3.0-only"
+repository = "https://github.com/aevov/lucia-browser"
+
+[dependencies]
+sha2 = "0.10"
+hex = "0.4"

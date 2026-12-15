@@ -398,6 +398,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "qns-client"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "sha2",
+]
+
+[[package]]
 name = "quantumfs"
 version = "0.1.0"
 dependencies = [

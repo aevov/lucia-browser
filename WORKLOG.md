@@ -16,6 +16,13 @@ code does not support belong here rather than in the README.
 | #6 Protocol and setup documentation | `PROTOCOLS.md` section 5 (COD coordinate, address contents, degraded keying, registry verification, parity read); `ARCHITECTURE.md` protocol stack plus a path table marking `src/` and `src-tauri/` absent; `README.md` setup section replaced with the commands that exist; `CONTRIBUTING.md` gate list corrected | Prose re-read against `crates/cod-client/src/lib.rs:184-231` and `:247` for the validation and degraded claims; anchor in `README.md` and `ARCHITECTURE.md` matches the `PROTOCOLS.md` heading |
 | #7 This log | `WORKLOG.md` added | Rows map to the session task list; each verification read was run in this session |
 
+## 2026-12-15 — QNS record layer (task #8)
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #8 `qns-client` crate | New GPL crate at `crates/qns-client`: `layout.rs` carries the v1 and v2 field tables as data, with `header_len`, `max_bytes` and `signed_max` summed from the table by `derive`; `codec.rs` decodes either layout and picks it from the version byte (`decode_any`); `field.rs`/`curve.rs` are secp256k1 over the p = 2^256 − 2^32 − 977 fold, with Jacobian doubling at `8C` and an addition law whose `z3` is `z1·z2·H`; `schnorr.rs` exposes BIP-340 verification only — the crate holds no signing key, the owner ruling of 2026-12-14 below; `trust.rs` grades a fetched page through the 18 states in the reference verifier's order; `proxy.rs` builds the absolute-form request the `127.0.0.1:47833` forwarder takes and reads its answer with a 32 MiB bound. Two defects found while grading this crate against `qns-native`: `codec::check_match` compared the length field's ceiling instead of its own value, which refused every `ipv4` and `cip` record, and `curve::add` returned `2·z1·z2·H` for a span written for `z1·z2·H`, which scaled every multiplied point by 1/4 in x and 1/8 in y | `cargo test -p qns-client --locked`: 38 passed, 0 failed, plus 1 doctest; `bip340_vector_0_verifies_and_the_signer_reproduces_it` reproduces BIP-340 vector 0 byte for byte; `derived_sizes_reproduce_the_schemas_numbers` asserts (17, 4240, 144) and (49, 4272, 176) and that each body ceiling restates its length field's `max`; `each_mutant_trips_the_rule_it_was_cut_for` runs 17 header/body edits over both layouts and compares the printed `ERR` line; restoring the old `z3` line turns 12 of the 38 rows red, read from `/mnt/cr8os-data/target/lucia-qns-mutant` and reverted by `sha256sum -c` |
+| #2 follow-up | `package.json` gained `test:qns` and the `check` script now runs it; `crates/qns-client` added to the workspace members | `cargo fmt --all --check` rc 0; `cargo clippy --workspace --all-targets --locked -- -D warnings` rc 0; `cargo test --workspace --locked` 109 passed, 0 failed (acl-interpreter 14, cod-client 25, io-uring-layer 4, nara-engine 20, qns-client 38, quantumfs 7, 1 doctest); `sh tools/check-licensing.sh` PASS over 6 crates; `sh tools/check-licensing-mutants.sh` 7 of 7 rows fire |
+
 ## Licensing and gate work in the same pass
 
 | Change | Verification read |
@@ -55,17 +62,22 @@ Recorded here so the README and ARCHITECTURE can stay shorter than the truth.
 4. The browser shell is absent: no `src/`, no `src-tauri/`, so no window, tab or
    canvas consumes `NaraRuntime::get_draw_queue`, and `cargo tauri build` has
    nothing to build.
-5. Signed QNS reads are not implemented here. The owner decision of
-   2026-12-14 is that the peer identity comes from `cr8-client` over loopback, so
-   Lucia holds no signing key and a `.q` name resolves only where `cr8-client` is
-   running. `crates/cod-client/src/gateway.rs` is loopback-only for the same
-   reason.
+5. Lucia verifies QNS signatures and never makes one. `qns-client` exposes
+   `schnorr::verify_schnorr` and `schnorr::verify_record_span`; the BIP-340 signer
+   its tests use is a test helper at `crates/qns-client/src/tests.rs:243`, not a
+   library export. The owner decision of 2026-12-14 is that the peer identity comes
+   from `cr8-client` over loopback, so Lucia holds no signing key and a `.q` name
+   resolves only where `cr8-client` is running. `crates/cod-client/src/gateway.rs`
+   is loopback-only for the same reason.
 6. The conductor row set is not vendored. `tools/parity-local.sh` reads it from a
    private checkout through `CR8OS_PATH` and therefore runs on a maintainer host,
    not in CI.
 7. Blocked on the owner: publishing `qns-native` and the `specs/qns` record
-   schemas. Until that decision, the QNS record layout in this repository is
-   described in prose only.
+   schemas. The two layouts now exist as a table in
+   `crates/qns-client/src/layout.rs`, but the schema files are not in this
+   repository, so nothing in CI compares the table against them. That comparison,
+   and the first run of `qns-client`'s proxy path against a live forwarder on
+   `127.0.0.1:47833`, are the remaining QNS work.
 
 ## Storage discipline
 
