@@ -79,6 +79,31 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  shell-mutants:
+    name: browser shell mutation rows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/index
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      # The acceptance rows in docs/browser-shell-plan.md section 5 grade refusals:
+      # that the cursor advances, that a coordinate outside the canvas extent is
+      # refused rather than moved, that a round trip keeps every field. A test that
+      # only ever passes proves nothing about a refusal, so this runs each rule broken
+      # in a scratch copy of the workspace and requires the rows named for it to fail
+      # and no others. The script builds into its own target directory, which is why
+      # no CARGO_TARGET_DIR is set here.
+      - name: three mutants each move the rows named for them
+        run: sh tools/shell-mutants.sh
+
   licensing:
     name: license boundary
     runs-on: ubuntu-latest

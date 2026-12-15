@@ -1,0 +1,17 @@
+[package]
+name = "browser-shell"
+version = "0.1.0"
+edition = "2021"
+description = "The Lucia browser shell: a session over the Nara draw queue, and the card layout it paints."
+license = "MIT"
+repository = "https://github.com/aevov/lucia-browser"
+
+[dependencies]
+nara-engine = { path = "../crates/nara-engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.35", features = ["sync"] }
+
+[dev-dependencies]
+quantumfs = { path = "../crates/quantumfs" }
+tokio = { version = "1.35", features = ["macros", "rt-multi-thread"] }

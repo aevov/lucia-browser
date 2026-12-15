@@ -7,6 +7,7 @@ members = [
     "crates/io-uring-layer",
     "crates/cod-client",
     "crates/qns-client",
+    "shell",
 ]
 
 [profile.release]

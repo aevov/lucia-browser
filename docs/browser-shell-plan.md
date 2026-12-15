@@ -1,11 +1,20 @@
 # Browser shell plan: the host that paints the draw queue
 
 Written 2026-12-15 for task #13, and revised the same day after the owner's answer
-on persistence. No code has been written for it. This document states what is in the
-tree, the route recommended and the measurement behind it, the split that keeps the
-heavy build off this machine, seven acceptance rows each of which fails when the code
-it grades is broken, and where user data is to live — section 6, which records what
-the aevovq3 account publishes today and why this increment does not depend on it.
+on persistence and again after the first increment landed. This document states what
+was in the tree, the route recommended and the measurement behind it, the split that
+keeps the heavy build off this machine, seven acceptance rows each of which fails
+when the code it grades is broken, and where user data is to live — section 6, which
+records what the aevovq3 account publishes today and why this increment does not
+depend on it.
+
+Status as of the second revision: `shell/`, package `browser-shell`, has landed, and
+rows a1, a2, a5 and a7 are graded against it by `cargo test -p browser-shell --locked`
+and `tools/shell-mutants.sh`, with the reads recorded in `WORKLOG.md` under
+"browser shell (task #13)". Rows a3, a4 and a6 are not implemented: the shell resolves
+no name yet, no COD key goes through a digest-pinned registry, and there is still no
+`src-tauri/` or `src/` in the tree. Section 1 below is the read taken before the shell
+landed, so its crate count is one short of the tree today.
 
 ## 1. What is in the tree
 
@@ -76,20 +85,31 @@ it is built on the system partition.
 
 ## 3. The split that keeps local verification cheap
 
-Two crates, not one:
+Two crates, not one, and the directory is decided by the licensing boundary rather
+than by preference. `LICENSE` §1 puts "the general browser shell, UI components, and
+integrated frontend logic" under MIT and §2 puts the orchestration backplane under
+GPL-3.0 inside `crates/`; `CONTRIBUTING.md` under "Architecture Awareness" states the
+same split and
+`tools/check-licensing.sh` grades it, requiring every manifest under `crates/` to
+declare GPL and refusing a GPL manifest anywhere else. So the shell cannot live under
+`crates/`:
 
-1. `crates/browser-shell` — a library with no Tauri, webview or HTTP-stack
-   dependency. It holds the session: the draw-queue cursor, the card layout math,
-   the ACL run, and name resolution over the two loopback paths. Every rule in it is
+1. `shell/` — the library, package `browser-shell`, MIT, and a workspace member so
+   `cargo test --workspace` covers it. It has no Tauri, webview or HTTP-stack
+   dependency. It holds the session: the draw-queue cursor, the card layout math, the
+   ACL run, and name resolution over the two loopback paths. Every rule in it is
    headless-testable, so `cargo test -p browser-shell` runs on this machine against
    the drive and covers the shell's logic without a window.
-2. `src-tauri/` — a binary that depends on that library and does nothing but expose
-   it as commands and load the front-end in `src/`. It is compiled by CI, where the
-   runner installs `libwebkit2gtk-4.1-dev`.
+2. `src-tauri/` — a binary that depends on that library by path and does nothing but
+   expose it as commands and load the front-end in `src/`. It sits outside the
+   workspace and is excluded from it, so no command run at the repository root
+   compiles Tauri. CI builds it, where the runner installs `libwebkit2gtk-4.1-dev`.
 
 The dependency boundary is graded, not assumed: acceptance row a5 fails if a Tauri
-type reaches `crates/browser-shell`, which is the one edit that would make the
-heavy build a local one.
+type reaches `browser-shell`, which is the one edit that would make the heavy build a
+local one. The license boundary is graded by the existing checker, which the new
+directory extends rather than replaces: `shell/Cargo.toml` declares MIT, ships the MIT
+text at `shell/LICENSE`, and no manifest under `crates/` changes.
 
 ## 4. The draw-queue cursor
 
