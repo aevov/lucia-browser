@@ -1,0 +1,93 @@
+name: ci
+
+# Every check in this file runs on the runner, so a contributor needs no Rust
+# build on their own machine. `tools/parity-local.sh` is the one gate that is
+# deliberately absent here: it reads the private conductor registry from a
+# $CR8OS_PATH checkout and is meant to run on the maintainer's host.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  rust:
+    name: fmt, lint, test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            test: cargo test --workspace --locked
+          - name: io-uring
+            # --nocapture so the test's own ring-path line reaches the log that the
+            # summary step below greps.
+            test: cargo test -p io-uring-layer --features io_uring --locked -- --nocapture
+          - name: storage
+            test: cargo test -p quantumfs --features io_uring,ffi --locked
+          - name: engine-with-ring
+            test: cargo test -p nara-engine --features quantumfs/io_uring --locked
+          - name: cod-gateway
+            test: cargo test -p cod-client --features gateway --locked
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/index
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: rustup components
+        run: rustup component add rustfmt clippy
+
+      - name: format
+        run: cargo fmt --all --check
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: build (release profile)
+        run: cargo build --workspace --release --locked
+
+      - name: test
+        # pipefail so a cargo failure is the step's failure, not tee's.
+        run: set -o pipefail; ${{ matrix.test }} 2>&1 | tee test-output.log
+
+      # The io_uring rows print a skip line when the kernel refuses a ring, so a
+      # green run on a restricted runner is distinguishable from a ring read.
+      - name: surface the io_uring path taken
+        if: always()
+        run: |
+          {
+            echo "### io_uring path"
+            echo '```'
+            grep -hE "ring-path row|SKIP ring-path row" test-output.log || echo "no ring-path row in this matrix entry"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  licensing:
+    name: license boundary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: every engine crate is GPL-3.0 with its license text present
+        run: sh tools/check-licensing.sh
+
+      # The gate above asserts a property of the tree; this grades the gate, so a
+      # rule that stops being visible to it fails the run instead of passing.
+      - name: the licensing gate reports each rule it claims
+        run: sh tools/check-licensing-mutants.sh

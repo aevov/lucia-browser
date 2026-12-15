@@ -2,7 +2,7 @@
     "name": "lucia-browser",
     "version": "1.0.0",
     "description": "Open-source hybrid orchestrant browser powered by the Nara Engine.",
-    "main": "index.js",
+    "private": true,
     "repository": {
         "type": "git",
         "url": "git+https://github.com/aevov/lucia-browser.git"
@@ -15,5 +15,15 @@
         "httq"
     ],
     "author": "WPWakanda LLC",
-    "license": "MIT"
+    "license": "MIT",
+    "scripts": {
+        "fmt": "cargo fmt --all",
+        "fmt:check": "cargo fmt --all --check",
+        "lint": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+        "test": "cargo test --workspace --locked",
+        "test:cod": "cargo test -p cod-client --locked && cargo test -p cod-client --locked --features gateway",
+        "test:engine": "cargo test -p nara-engine --locked && cargo test -p io-uring-layer --locked --features io_uring -- --nocapture && cargo test -p quantumfs --locked --features io_uring,ffi",
+        "test:licensing": "sh tools/check-licensing.sh && sh tools/check-licensing-mutants.sh",
+        "check": "npm run fmt:check && npm run lint && npm test && npm run test:cod && npm run test:engine && npm run test:licensing"
+    }
 }
