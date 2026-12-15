@@ -33,6 +33,10 @@ pub enum Charset {
     None,
     /// Lowercase letters, digits, dot, hyphen and underscore: what a name body may hold.
     DomainLabel,
+    /// Printable ASCII, which is what a `content_type` value is in the frame schema.
+    Mime,
+    /// Lowercase hex only: a frame's `id` body, the request identifier carried in the clear.
+    HexLower,
 }
 
 /// The `target_kind` values in table order, and the `target_len` each one requires. This is the
@@ -44,6 +48,9 @@ static TARGET_WIDTHS: [u8; 5] = [0, 4, 32, 32, 32];
 /// The `record_type` values in table order. A value outside this range is refused before any
 /// body is read, so a name can never be classified by an out-of-range tag.
 pub const RECORD_TYPES: [&str; 5] = ["root", "api", "cdn", "txt", "redirect"];
+
+/// The frame's `compression` values: 0 sends the payload as it is, 1 says the body was folded.
+pub const COMPRESSIONS: [&str; 2] = ["raw", "folded"];
 
 const NO_REF: i16 = -1;
 
@@ -263,6 +270,68 @@ pub static RECORD_V2: Layout = Layout {
 /// every byte-driven reader above it follows, because the discriminator check is table data.
 pub const RECORD_LAYOUTS: [&Layout; 2] = [&RECORD_V1, &RECORD_V2];
 
+/// Every table in this crate, record and frame together, for a reader that starts from a schema
+/// name rather than from a version byte.
+pub const LAYOUTS: [&Layout; 3] = [&RECORD_V1, &RECORD_V2, &FRAME_V2];
+
+/// The eleven header fields `specs/htq/frame.v2.json` states, then its four bodies. One frame
+/// carries one payload: a query names a record, an answer carries the record's bytes, and a refusal
+/// names itself in the payload.
+///
+/// The frame is not a signed artifact in this layout. `qns-native/src/query.rs:226-233` leaves both
+/// the `id` and the `sig` bodies empty when it builds a frame because the record inside an answer is
+/// the signed thing, and a second, unsigned frame signature would restate a slot an earlier revision
+/// removed. That is why this table carries no digest domain.
+static FIELDS_FRAME: [Field; 15] = {
+    let mut f = [header("", U8, 0, 0, NO_REF); 15];
+
+    f[0] = header("version", U8, 0, 0, NO_REF);
+    f[0].must_equal = Some(2);
+
+    f[1] = header("ttl", U8, 1, 0, NO_REF);
+
+    f[2] = header("hop_count", U16, 2, 0, NO_REF);
+
+    f[3] = header("compression", U8, 4, 0, NO_REF);
+    f[3].enum_count = COMPRESSIONS.len() as u16;
+
+    f[4] = header("content_type_len", U8, 5, 63, 11);
+
+    f[5] = header("id_len", U8, 6, 64, 12);
+
+    f[6] = header("created_at", U64, 7, 0, NO_REF);
+
+    f[7] = header("from", Fixed, 15, 32, NO_REF);
+    f[8] = header("to", Fixed, 47, 32, NO_REF);
+
+    f[9] = header("payload_len", U32, 79, 4096, 13);
+
+    f[10] = header("sig_len", U16, 83, 4096, 14);
+
+    f[11] = body("content_type", 4, 63, 0, true);
+    f[11].charset = Charset::Mime;
+
+    f[12] = body("id", 5, 64, 0, true);
+    f[12].charset = Charset::HexLower;
+
+    f[13] = body("payload", 9, 4096, 0, true);
+    f[14] = body("sig", 10, 4096, 0, false);
+    f
+};
+
+pub static FRAME_V2: Layout = Layout {
+    name: "httq_frame_v2",
+    fields: &FIELDS_FRAME,
+    // The frame schema declares no digest tag and no fixed signature width: the field stays empty
+    // rather than borrowing the record's, so a caller that asks this table to sign something is
+    // refused by name instead of handed a tag it never chose.
+    sign_tag: "",
+    signature_len: 0,
+    header_len: derive(&FIELDS_FRAME).0,
+    max_bytes: derive(&FIELDS_FRAME).1,
+    signed_max: derive(&FIELDS_FRAME).2,
+};
+
 impl Layout {
     /// The index of a field by its schema id, or `None` when the layout has no such field. Used
     /// by readers that ask about an optional field — `pq_bind` — instead of assuming a position.
@@ -270,12 +339,24 @@ impl Layout {
         self.fields.iter().position(|f| f.id == id)
     }
 
-    /// The declared name of a `record_type` or `target_kind` value, or `None` for a value the
-    /// enum does not carry.
+    /// The table a caller means when it names a schema, by the name the generator gave it.
+    pub fn by_name(name: &str) -> Option<&'static Layout> {
+        LAYOUTS.iter().find(|l| l.name == name).copied()
+    }
+
+    /// Whether this layout's bytes are something a key signs. The record tables are; the frame is
+    /// not, and asking for its digest is a caller error rather than a hash of nothing.
+    pub fn is_signed(&self) -> bool {
+        !self.sign_tag.is_empty()
+    }
+
+    /// The declared name of a `record_type`, `target_kind` or `compression` value, or `None` for a
+    /// value the enum does not carry.
     pub fn enum_name(&self, field: usize, value: u64) -> Option<&'static str> {
         let names: &[&str] = match self.fields[field].id {
             "record_type" => &RECORD_TYPES,
             "target_kind" => &TARGET_KINDS,
+            "compression" => &COMPRESSIONS,
             _ => return None,
         };
         usize::try_from(value)

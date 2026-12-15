@@ -130,6 +130,25 @@ and a record written for a layout this crate does not carry is refused instead o
 read at the wrong offsets. `header_len`, `max_bytes` and the signed-span ceiling
 are sums over the field table, not numbers written beside it.
 
+The same crate carries the packet a query travels in. Its schema is
+`specs/htq/frame.v2.json` and the table that mirrors it is `FRAME_V2`: eleven
+header fields and four bodies — `ttl`, `hop_count`, `compression`,
+`content_type_len`/`content_type`, `id_len`/`id`, `created_at`, `from`, `to`,
+`payload_len`/`payload` and `sig_len`/`sig`. Its sizes are the same sums over the
+same kind of table, so a field that joins it moves the numbers on its own. The
+frame declares no digest domain: `qns-native/src/query.rs:226-233` leaves the `id`
+and `sig` bodies empty when it builds one, because the record inside an answer is
+the signed artifact, so asking this table for a signed span or a verdict on one
+answers `unsigned_table` instead of hashing bytes no key was ever meant to cover.
+`sig_len` is u16 with a 4 096 ceiling, which is what lets a Dilithium-class
+signature travel inside a frame without a version 3 of the layout.
+
+`codec::encode` writes both shapes. It is not a signing path: it derives each
+length field from the body it measures, caps every body at its ceiling, runs
+`decode`'s checks in `decode`'s order, and restates a signature body as the bytes
+that arrived. A caller that states a length which lies about its payload is
+refused, and what the function writes is what it reads back with the same fields.
+
 The signature is BIP-340 Schnorr over secp256k1, taken over the header plus every
 body except the signature, hashed with the record's own tag. A verification
 answers with the rule it hit — `signature_not_64_bytes`, `x_mismatch`, `odd_y`,
@@ -152,15 +171,22 @@ against a public key it pins. The consequences are both accepted:
 ### 6.2 Checking this codec against the mesh's
 
 `tools/qns-parity-local.sh` runs `crates/qns-client/examples/record-probe.rs` over
-the record fixtures under `specs/qns/` in the private checkout and diffs its lines
-against the expectations `tools/qschema.mjs` and `tools/qns-sign.mjs` recorded per
-fixture: the layout sizes, the codec's `OK`/`ERR` line for 36 mutants, the signed
-span, the tagged digest, and the BIP-340 verdict under each fixture key. It then
-rebuilds the crate eight times with one rule broken each time (`tools/qns-mutate.mjs`)
-and requires each break to move rows — a mutant that leaves parity green is a rule
-the instrument cannot see. Measured on this host: 87 rows agree, and the eight
-breaks move 2, 2, 4, 4, 4, 17, 19 and 55 rows. Both scripts read the private
-checkout, so neither runs in CI.
+the record fixtures under `specs/qns/` and the frame fixtures under `specs/htq/` in
+the private checkout and diffs its lines against the expectations
+`tools/qschema.mjs` and `tools/qns-sign.mjs` recorded per fixture: the three tables'
+sizes, the codec's `OK`/`ERR` line for 51 fixtures and 14 named cases, the `ENC`
+line each case records (17 rows, written with every length field zeroed first, so
+what a row grades is the encoder deriving a length from its body rather than
+repeating one the decode half supplied), the signed span, the tagged digest, the
+BIP-340 verdict under each fixture key, and the frame table's `unsigned_table`
+answer to both commands that would consume a digest. It then rebuilds the crate
+once per mutant in `tools/qns-mutate.mjs`, each with one rule broken, and requires
+each break to move rows — a mutant that leaves parity green is a rule the instrument
+cannot see. Measured on this host: 126 rows agree, and the nine breaks move 3, 4, 4,
+4, 4, 17, 17, 25 and 61 rows. Two of them move frame rows: the charset break moves
+2 and the derived-length break moves 5, which is the read that shows the frame set
+is graded rather than merely present. Both scripts read the private checkout, so
+neither runs in CI.
 
 `tools/qns-live-read.sh` needs no checkout. It reads the running node's
 `GET /qns/records` advertisement and checks every published record against the

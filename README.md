@@ -60,9 +60,10 @@ JavaScript module over the synthetic vectors in
 and reads `CR8OS_PATH`, so it is not part of CI. See
 [PROTOCOLS.md](PROTOCOLS.md#5-cod-coordinate-on-demand-conductor-addressing).
 
-`sh tools/qns-parity-local.sh` does the same for the QNS record layer: it compares
-`qns-client` against the expectations recorded beside the schemas under `specs/qns/`
-and rebuilds the crate with one rule broken at a time to show the comparison moves.
+`sh tools/qns-parity-local.sh` does the same for the QNS record and frame layer: it
+compares `qns-client`'s decoder and encoder against the expectations recorded beside
+the schemas under `specs/qns/` and `specs/htq/`, and rebuilds the crate with one rule
+broken at a time to show the comparison moves.
 `sh tools/qns-live-read.sh` needs no checkout — it reads the local node's published
 records through the ceilings this crate derives. Neither is in CI. See
 [PROTOCOLS.md](PROTOCOLS.md#6-qns-name-records-and-the-local-forwarder).

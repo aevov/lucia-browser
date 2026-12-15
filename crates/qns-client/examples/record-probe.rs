@@ -8,17 +8,29 @@
 //! what is correct: the probe states what `qns-client` concludes, and the script supplies the
 //! numbers the schema generator recorded.
 //!
-//! Four commands, one per line of the input file:
+//! Five commands, one per line of the input file:
 //!
 //! * `layout <name>` — the sizes the field table adds up, its digest tag and its signature width.
 //! * `decode <path> [table]` — the codec's own `OK`/`ERR` line. With no table it asks
 //!   `decode_any`, which for bytes no layout accepts reports the first candidate's rule; the
-//!   optional `qns_record_v1`/`qns_record_v2` argument states which table the row was graded
-//!   against instead.
-//! * `span <path>` — the signed span's length and bytes, the `sig_len` the header states, the
+//!   optional argument states which table the row was graded against instead — `qns_record_v1`,
+//!   `qns_record_v2` or `httq_frame_v2`.
+//! * `roundtrip <path> <table>` — decode the bytes, write them again with [`codec::encode`], and
+//!   report the written length and bytes, whether they are the bytes read, and what decoding them a
+//!   second time concludes: `ROUNDTRIP <path> ENC <table> <len> <hex> <equal|different> <line>`, or
+//!   `ROUNDTRIP <path> ERR <table> <rule> <field>` for bytes either half refuses. This is the read
+//!   model's closure check, not a signing path: the signature body is restated as the bytes that
+//!   arrived. Each length field is zeroed before the write, so the row grades the encoder's derivation
+//!   of a body length from the body rather than its repetition of a number the decode half supplied.
+//! * `span <path> [table]` — the signed span's length and bytes, the `sig_len` the header states, the
 //!   signature body, the layout name, and the tagged digest of the span.
-//! * `verify <path> <pubkey-hex>` — the BIP-340 verdict for that span under that key, with the span
-//!   length and digest the verification ran on.
+//! * `verify <path> <pubkey-hex> [table]` — the BIP-340 verdict for that span under that key, with the
+//!   span length and digest the verification ran on.
+//!
+//! `span` and `verify` ask a table to state what it signs, so on a table with no digest domain they
+//! answer `unsigned_table` instead of hashing bytes no key was ever meant to cover. Frame bytes are not
+//! a record, so a row that wants that answer names `httq_frame_v2`: left out, the table comes from
+//! `decode_any`, which only tries the record layouts.
 //!
 //! Paths are tab-terminated because a checkout may sit under a directory with spaces in it.
 
@@ -35,7 +47,7 @@ fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// Read, decode and hand the record to one of the three readers, so all three report the same
+/// Read, decode and hand the record to the reader the command names, so all of them report the same
 /// refusal for bytes no layout accepts.
 fn main() {
     let script = match std::env::args().nth(1) {
@@ -59,10 +71,9 @@ fn main() {
         let kind = parts.next().unwrap_or("");
         if kind == "layout" {
             let name = parts.next().unwrap_or("");
-            let l = match name {
-                "qns_record_v1" => &qns_client::layout::RECORD_V1,
-                "qns_record_v2" => &qns_client::layout::RECORD_V2,
-                _ => {
+            let l = match qns_client::layout::Layout::by_name(name) {
+                Some(l) => l,
+                None => {
                     writeln!(out, "LAYOUT\t{name}\tno_such_table").unwrap();
                     failures += 1;
                     continue;
@@ -74,7 +85,13 @@ fn main() {
                 l.header_len,
                 l.max_bytes,
                 l.signed_max,
-                l.sign_tag,
+                // A table with no digest domain prints `-` rather than an empty field, so one column
+                // of the row always carries something to compare.
+                if l.sign_tag.is_empty() {
+                    "-"
+                } else {
+                    l.sign_tag
+                },
                 l.signature_len,
                 l.fields.len()
             )
@@ -97,26 +114,28 @@ fn main() {
                 continue;
             }
         };
-        // A `decode` row may name the table the fixture's generator graded it against, which is not
-        // always the table `decode_any` would describe it with: a record no layout accepts is
-        // reported by the first candidate, so a version-2 mutant prints a version-1 rule there.
-        // The same optional field carries a `verify` row's public key, so it is read once here and
-        // interpreted per command below.
+        // A `decode`, `roundtrip` or `span` row may name the table the fixture's generator graded it
+        // against, which is not always the table `decode_any` would describe it with: a record no
+        // layout accepts is reported by the first candidate, so a version-2 mutant prints a
+        // version-1 rule there. A `verify` row's second column is its public key and its third is that
+        // same table, so the argument is read once here and placed per command below.
         let arg = parts.next().unwrap_or("");
-        let pk_hex = if kind == "verify" { arg } else { "" };
-        let table = if kind == "decode" && !arg.is_empty() {
-            arg
+        let tail = parts.next().unwrap_or("");
+        let (pk_hex, table) = if kind == "verify" {
+            (arg, if tail.is_empty() { "any" } else { tail })
         } else {
-            "any"
+            ("", if arg.is_empty() { "any" } else { arg })
         };
-        let chosen: Option<&'static qns_client::layout::Layout> = match table {
-            "any" => None,
-            "qns_record_v1" => Some(&qns_client::layout::RECORD_V1),
-            "qns_record_v2" => Some(&qns_client::layout::RECORD_V2),
-            other => {
-                writeln!(out, "DECODE\t{path}\tunknown_table\t{other}").unwrap();
-                failures += 1;
-                continue;
+        let chosen: Option<&'static qns_client::layout::Layout> = if table == "any" {
+            None
+        } else {
+            match qns_client::layout::Layout::by_name(table) {
+                Some(l) => Some(l),
+                None => {
+                    writeln!(out, "{kind}\t{path}\tunknown_table\t{table}").unwrap();
+                    failures += 1;
+                    continue;
+                }
             }
         };
         let decoded: Result<
@@ -132,6 +151,55 @@ fn main() {
             }
             ("decode", Err((l, f))) => {
                 writeln!(out, "DECODE\t{path}\t{}", codec::err_line(l, &f)).unwrap();
+            }
+            ("roundtrip", Ok((d, l))) => {
+                // The length fields go to zero rather than being carried over, so what the write
+                // reports is the encoder's own reading of each body's length.
+                let mut v = d.v.clone();
+                for (i, f) in l.fields.iter().enumerate() {
+                    if f.measures >= 0 {
+                        v[i] = 0;
+                    }
+                }
+                let in_ = codec::Encoded {
+                    v,
+                    p: d.p.iter().map(|s| s.to_vec()).collect(),
+                };
+                let line = match codec::encode_vec(l, &in_) {
+                    Ok(wrote) => {
+                        // Decoding the written bytes again, so a table the encoder reads differently
+                        // from the decoder shows up as a changed field list rather than as silence.
+                        let again = codec::decode(l, &wrote)
+                            .map(|d2| codec::ok_line(l, &d2))
+                            .unwrap_or_else(|f| codec::err_line(l, &f));
+                        format!(
+                            "ENC {} {} {}\t{}\t{}",
+                            l.name,
+                            wrote.len(),
+                            hex(&wrote),
+                            if wrote == bytes { "equal" } else { "different" },
+                            again
+                        )
+                    }
+                    Err(f) => codec::err_line(l, &f),
+                };
+                writeln!(out, "ROUNDTRIP\t{path}\t{line}").unwrap();
+            }
+            ("roundtrip", Err((l, f))) => {
+                writeln!(out, "ROUNDTRIP\t{path}\t{}", codec::err_line(l, &f)).unwrap();
+            }
+            // A table with no digest domain has nothing for these two commands to report, so the
+            // refusal names the table rather than hashing bytes no key was meant to cover.
+            ("span", Ok((_, l))) if !l.is_signed() => {
+                writeln!(out, "SPAN\t{path}\tERR\tunsigned_table\t{}", l.name).unwrap();
+            }
+            ("verify", Ok((_, l))) if !l.is_signed() => {
+                writeln!(
+                    out,
+                    "VERIFY\t{path}\t{pk_hex}\tERR\tunsigned_table\t{}",
+                    l.name
+                )
+                .unwrap();
             }
             ("span", Ok((d, l))) => {
                 let span = d.signed_span();

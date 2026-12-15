@@ -67,7 +67,18 @@ const MUTANTS = {
     ["src/codec.rs", /if pos != buf\.len\(\) \{/, "if pos > buf.len() {"],
   ],
   "charset-not-applied": [
-    ["src/codec.rs", /if charset != Charset::DomainLabel \{/, "if true {"],
+    [
+      "src/codec.rs",
+      /let accepts = \|c: u8\| match charset \{/,
+      "let accepts = |c: u8| match Charset::None {",
+    ],
+  ],
+  "encode-no-derived-lengths": [
+    [
+      "src/codec.rs",
+      /        if f\.measures >= 0 \{\n            val\[i\] = in_\.p\[f\.measures as usize\]\.len\(\) as u64;/,
+      "        if f.measures >= 0 && false {\n            val[i] = in_.p[f.measures as usize].len() as u64;",
+    ],
   ],
 };
 

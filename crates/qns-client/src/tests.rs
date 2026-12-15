@@ -676,8 +676,347 @@ fn refusal_names_are_the_vocabulary_the_gateway_prints() {
     );
 }
 
-/* ── field and curve ──────────────────────────────────────────────────────────────── */
+/* ── the frame table, the encoder, and what a round trip proves ───────────────────── */
 
+// The frame fixtures below are `specs/htq/frame.v2.json`'s own generated rows, restated here so the
+// crate is gradeable without the private checkout that holds that schema. They are synthetic in every
+// field: the `from` address is all `ff`, the `to` address all zero, the content type is
+// `application/json`, the payload is `hello mesh`, and the signature slot is a counting pattern. No
+// mesh identity is carried by them.
+
+/// `fixtures/good.bin`: ttl 64, hop_count 0, `raw`, 16 content-type bytes, a 32-character id, a
+/// 10-byte payload and a 32-byte signature. 175 bytes.
+const FRAME_GOOD: &str = "0240000000102000404d1aa2010000\
+ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\
+ 0000000000000000000000000000000000000000000000000000000000000000\
+ 0a000000\
+ 2000\
+ 6170706c69636174696f6e2f6a736f6e\
+ 3031323361626364343536376566383830313233616263643435363765663838\
+ 68656c6c6f206d657368\
+ 030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc";
+
+/// The `OK` line each case states for itself, from the same manifest. Each is one field-list away
+/// from `good.bin`: an absent id, and the folded payload flag.
+const FRAME_LINES: [(&str, &str); 3] = [
+    (
+        "frame-raw-no-id",
+        "OK httq_frame_v2 143 version=2;ttl=64;hop_count=0;compression=0;content_type_len=16;id_len=0;\
+         created_at=1795737600000;from=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;\
+         to=0000000000000000000000000000000000000000000000000000000000000000;payload_len=10;sig_len=32;\
+         content_type=6170706c69636174696f6e2f6a736f6e;id=;payload=68656c6c6f206d657368;\
+         sig=030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+    ),
+    (
+        "frame-raw-with-id",
+        "OK httq_frame_v2 175 version=2;ttl=64;hop_count=0;compression=0;content_type_len=16;id_len=32;\
+         created_at=1795737600000;from=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;\
+         to=0000000000000000000000000000000000000000000000000000000000000000;payload_len=10;sig_len=32;\
+         content_type=6170706c69636174696f6e2f6a736f6e;\
+         id=3031323361626364343536376566383830313233616263643435363765663838;payload=68656c6c6f206d657368;\
+         sig=030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+    ),
+    (
+        "frame-folded-no-id",
+        "OK httq_frame_v2 143 version=2;ttl=64;hop_count=0;compression=1;content_type_len=16;id_len=0;\
+         created_at=1795737600000;from=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;\
+         to=0000000000000000000000000000000000000000000000000000000000000000;payload_len=10;sig_len=32;\
+         content_type=6170706c69636174696f6e2f6a736f6e;id=;payload=68656c6c6f206d657368;\
+         sig=030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+    ),
+];
+
+/// `from`'s 32 bytes and `to`'s, as the fixture carries them.
+const FRAME_FROM: &str = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+const FRAME_TO: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const FRAME_CREATED_AT: u64 = 1_795_737_600_000;
+
+/// The signature slot's contents: the pattern starts at 3 and steps by 7, which is what the fixture
+/// bytes do at both 32 and 2420 long.
+fn counting(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (3u32 + 7 * i as u32) as u8).collect()
+}
+
+/// A frame stated as fields, which is how `qns-native/src/query.rs:226-233` builds one. The length
+/// fields are deliberately absent: [`codec::encode`] takes each from the body it measures.
+fn frame_spec(compression: u8, id: &[u8], sig: &[u8]) -> codec::Encoded {
+    let mut e = codec::Encoded::new(&layout::FRAME_V2);
+    e.v[frame_v2_field("version")] = 2;
+    e.v[frame_v2_field("ttl")] = 64;
+    e.v[frame_v2_field("hop_count")] = 0;
+    e.v[frame_v2_field("compression")] = u64::from(compression);
+    e.v[frame_v2_field("created_at")] = FRAME_CREATED_AT;
+    e.p[frame_v2_field("from")] = unhex(FRAME_FROM);
+    e.p[frame_v2_field("to")] = unhex(FRAME_TO);
+    e.p[frame_v2_field("content_type")] = b"application/json".to_vec();
+    e.p[frame_v2_field("id")] = id.to_vec();
+    e.p[frame_v2_field("payload")] = b"hello mesh".to_vec();
+    e.p[frame_v2_field("sig")] = sig.to_vec();
+    e
+}
+
+fn frame_v2_field(id: &str) -> usize {
+    layout::FRAME_V2.field(id).expect("a frame field")
+}
+
+/// A decoded record or frame as the encoder's input, which is the shape a proxy needs when it
+/// restates bytes it was handed.
+fn as_encoded(d: &codec::Decoded<'_>) -> codec::Encoded {
+    codec::Encoded {
+        v: d.v.clone(),
+        p: d.p.iter().map(|s| s.to_vec()).collect(),
+    }
+}
+
+#[test]
+fn the_frame_table_adds_up_and_offers_no_digest_domain() {
+    // 11 header fields: 1+1+2+1+1+1+8+32+32+4+2. Two bodies sit under their length ceilings, a
+    // third under payload_len, and the signature under sig_len, all 4096 at most.
+    assert_eq!(
+        (
+            layout::FRAME_V2.name,
+            layout::FRAME_V2.header_len,
+            layout::FRAME_V2.max_bytes,
+            layout::FRAME_V2.signed_max,
+            layout::FRAME_V2.fields.len()
+        ),
+        ("httq_frame_v2", 85, 8404, 4308, 15)
+    );
+    assert!(
+        !layout::FRAME_V2.is_signed(),
+        "the frame schema states no digest tag, so this table must not carry the record's"
+    );
+    assert!(RECORD_V1.is_signed() && RECORD_V2.is_signed());
+    for name in ["qns_record_v1", "qns_record_v2", "httq_frame_v2"] {
+        assert_eq!(Layout::by_name(name).map(|l| l.name), Some(name));
+    }
+    assert!(Layout::by_name("qns_record_v3").is_none());
+    assert_eq!(
+        layout::LAYOUTS.iter().map(|l| l.name).collect::<Vec<_>>(),
+        vec!["qns_record_v1", "qns_record_v2", "httq_frame_v2"]
+    );
+    let c = layout::FRAME_V2.field("compression").unwrap();
+    assert_eq!(
+        (0..3u64)
+            .map(|v| layout::FRAME_V2.enum_name(c, v).unwrap_or("-"))
+            .collect::<Vec<_>>(),
+        vec!["raw", "folded", "-"]
+    );
+    // The header walk reaches header_len, and the unsigned body is last, as in the record tables.
+    let mut at = 0usize;
+    for f in layout::FRAME_V2.fields {
+        if !f.in_header {
+            continue;
+        }
+        assert_eq!(f.offset as usize, at, "{}: packed header", f.id);
+        at += match f.kind {
+            layout::Kind::U8 => 1,
+            layout::Kind::U16 => 2,
+            layout::Kind::U32 => 4,
+            layout::Kind::U64 => 8,
+            layout::Kind::Fixed => f.size as usize,
+            layout::Kind::Bytes => 0,
+        };
+    }
+    assert_eq!(at, layout::FRAME_V2.header_len, "header walk");
+}
+
+#[test]
+fn the_encoder_writes_the_frame_the_generator_wrote() {
+    let bytes = unhex(FRAME_GOOD);
+    // Three reads of the fixture's own header before the table is trusted with it: the length the
+    // manifest states, and the three header columns that fix their own bytes.
+    assert_eq!(
+        bytes.len(),
+        175,
+        "good.bin is the length its manifest states"
+    );
+    assert_eq!(
+        &bytes[7..15],
+        &FRAME_CREATED_AT.to_le_bytes(),
+        "created_at is a little-endian u64 at offset 7"
+    );
+    assert_eq!(&bytes[15..47], &unhex(FRAME_FROM)[..], "`from` is 32 bytes");
+    assert_eq!(&bytes[47..79], &unhex(FRAME_TO)[..], "`to` is 32 bytes");
+    let built = codec::encode_vec(
+        &layout::FRAME_V2,
+        &frame_spec(0, &unhex(FRAME_ID), &counting(32)),
+    )
+    .unwrap();
+    assert_eq!(built, bytes, "the frame the schema generates");
+    let d = codec::decode(&layout::FRAME_V2, &built).unwrap();
+    assert_eq!(ok_line(&layout::FRAME_V2, &d), FRAME_LINES[1].1);
+    // And the read model is closed: the bytes that came out of the decoder go back in and come out
+    // again unchanged, which is the property the parity instrument calls `equal`.
+    let again = codec::encode_vec(&layout::FRAME_V2, &as_encoded(&d)).unwrap();
+    assert_eq!(again, bytes);
+    assert_eq!(
+        d.signed_span().len(),
+        143,
+        "header plus the three signed bodies"
+    );
+}
+
+#[test]
+fn every_frame_case_reads_the_line_the_manifest_records() {
+    // Each case is one field away from `good.bin`: an absent id, the folded flag. The expected lines
+    // are the manifest's `ok_line` column and the expected lengths its `bytes_len` column states.
+    let rows = [
+        (FRAME_LINES[0], frame_spec(0, &[], &counting(32)), 143),
+        (
+            FRAME_LINES[1],
+            frame_spec(0, &unhex(FRAME_ID), &counting(32)),
+            175,
+        ),
+        (FRAME_LINES[2], frame_spec(1, &[], &counting(32)), 143),
+    ];
+    for ((name, want), spec, written) in rows {
+        let bytes = codec::encode_vec(&layout::FRAME_V2, &spec).unwrap();
+        assert_eq!(bytes.len(), written, "{name}: bytes written");
+        let d = codec::decode(&layout::FRAME_V2, &bytes).unwrap_or_else(|f| {
+            panic!(
+                "{name}: the encoder wrote a frame the decoder refuses: {}",
+                err_line(&layout::FRAME_V2, &f)
+            )
+        });
+        assert_eq!(ok_line(&layout::FRAME_V2, &d), want, "{name}");
+        assert_eq!(
+            codec::encode_vec(&layout::FRAME_V2, &as_encoded(&d)).unwrap(),
+            bytes,
+            "{name}: a frame that does not survive its own read"
+        );
+    }
+    // The fourth case is the point of `sig_len` being u16: a Dilithium-class signature fits without a
+    // third version of the layout. 2 420 bytes of pattern over a 143-byte frame is 2 563, which is
+    // the length that manifest records for it.
+    let big = codec::encode_vec(
+        &layout::FRAME_V2,
+        &frame_spec(1, &unhex(FRAME_ID), &counting(2420)),
+    )
+    .unwrap();
+    assert_eq!(big.len(), 2563);
+    let d = codec::decode(&layout::FRAME_V2, &big).unwrap();
+    assert_eq!(d.value(&layout::FRAME_V2, "sig_len"), Some(2420));
+    assert_eq!(d.bytes(&layout::FRAME_V2, "sig").unwrap().len(), 2420);
+}
+
+/// The id body both with-id cases carry.
+const FRAME_ID: &str = "3031323361626364343536376566383830313233616263643435363765663838";
+
+/// One row of the table below: the field the edit names, the edit itself, and the rule the manifest
+/// records for it.
+type FrameEdit = (&'static str, fn(&mut Vec<u8>), &'static str);
+
+/// The fourteen single-rule mutants of `specs/htq/fixtures/manifest.json`, each stated as the one
+/// edit to `good.bin` that trips it.
+#[test]
+fn every_frame_rule_refuses_the_edit_that_breaks_it() {
+    let rows: Vec<FrameEdit> = vec![
+        ("version", |b| b[0] = 3, "must_equal version"),
+        ("compression", |b| b[4] = 2, "enum_range compression"),
+        (
+            "content_type_len",
+            |b| b[5] = 64,
+            "length_max content_type_len",
+        ),
+        ("id_len", |b| b[6] = 65, "length_max id_len"),
+        (
+            "payload_len",
+            |b| {
+                b[79] = 1;
+                b[80] = 16;
+            },
+            "length_max payload_len",
+        ),
+        (
+            "sig_len",
+            |b| {
+                b[83] = 1;
+                b[84] = 16;
+            },
+            "length_max sig_len",
+        ),
+        (
+            "content_type body",
+            |b| b.truncate(100),
+            "body_truncated content_type",
+        ),
+        (
+            "content_type charset",
+            |b| b[85] = 0x00,
+            "charset content_type",
+        ),
+        ("id body", |b| b.truncate(132), "body_truncated id"),
+        ("id charset", |b| b[101] = b'A', "charset id"),
+        (
+            "payload body",
+            |b| b.truncate(142),
+            "body_truncated payload",
+        ),
+        ("sig body", |b| b.truncate(174), "body_truncated sig"),
+        ("short header", |b| b.truncate(84), "header_truncated -"),
+        ("trailing byte", |b| b.push(0x20), "trailing_bytes -"),
+    ];
+    for (label, edit, want) in rows {
+        let mut b = unhex(FRAME_GOOD);
+        edit(&mut b);
+        let f = codec::decode(&layout::FRAME_V2, &b).expect_err(&format!(
+            "{label}: the frame accepted a buffer built to break {want}"
+        ));
+        assert_eq!(
+            err_line(&layout::FRAME_V2, &f),
+            format!("ERR httq_frame_v2 {want}"),
+            "{label}"
+        );
+    }
+}
+
+/// Report the refusal the encoder gives a frame spec.
+fn encode_err(spec: &codec::Encoded) -> String {
+    let mut buf = vec![0u8; layout::FRAME_V2.max_bytes];
+    match codec::encode(&layout::FRAME_V2, spec, &mut buf) {
+        Ok(n) => panic!("the encoder wrote {n} bytes of a frame it should refuse"),
+        Err(f) => err_line(&layout::FRAME_V2, &f),
+    }
+}
+
+#[test]
+fn the_encoder_refuses_what_the_decoder_refuses() {
+    // A body longer than its ceiling. `encode` caps the body before it derives the length field, so
+    // a caller cannot state a prefix that lies about its payload by handing over more bytes.
+    let mut s = frame_spec(0, &[], &counting(32));
+    s.p[frame_v2_field("content_type")] = vec![b'a'; 64];
+    assert_eq!(encode_err(&s), "ERR httq_frame_v2 length_max content_type");
+    let mut s = frame_spec(0, &[], &counting(32));
+    s.p[frame_v2_field("id")] = b"ABCDEF".to_vec();
+    assert_eq!(encode_err(&s), "ERR httq_frame_v2 charset id");
+    let mut s = frame_spec(0, &[], &counting(32));
+    s.p[frame_v2_field("from")] = vec![0xff; 31];
+    assert_eq!(encode_err(&s), "ERR httq_frame_v2 bad_input from");
+    // A frame is not a record and a record is not a frame: each table refuses the other's bytes.
+    assert!(codec::decode(&layout::FRAME_V2, &good(1)).is_err());
+    assert!(codec::decode(&layout::FRAME_V2, &good(2)).is_err());
+    assert!(codec::decode(&RECORD_V2, &unhex(FRAME_GOOD)).is_err());
+}
+
+#[test]
+fn a_record_written_by_the_decoder_comes_back_byte_for_byte() {
+    // Restating a record is not signing one: the signature body is written as the bytes that
+    // arrived, so this closes the loop without any key in the crate.
+    for (v, l) in [(1u8, &RECORD_V1), (2, &RECORD_V2)] {
+        let bytes = good(v);
+        let d = codec::decode(l, &bytes).unwrap();
+        let again = codec::encode_vec(l, &as_encoded(&d)).unwrap();
+        assert_eq!(again, bytes, "v{v} round trip");
+        assert_eq!(
+            ok_line(l, &codec::decode(l, &again).unwrap()),
+            ok_line(l, &d),
+            "v{v}: fields changed across a round trip"
+        );
+    }
+}
+
+/* ── field and curve ──────────────────────────────────────────────────────────────── */
 /// p - 2, read from the published prime: the answer to (p-1) + (p-1).
 const P_MINUS_2: [u64; 4] =
     field::from_hex_be("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2d");

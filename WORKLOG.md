@@ -24,6 +24,7 @@ code does not support belong here rather than in the README.
 | #2 follow-up | `package.json` gained `test:qns` and the `check` script now runs it; `crates/qns-client` added to the workspace members | `cargo fmt --all --check` rc 0; `cargo clippy --workspace --all-targets --locked -- -D warnings` rc 0; `cargo test --workspace --locked` 109 passed, 0 failed (acl-interpreter 14, cod-client 25, io-uring-layer 4, nara-engine 20, qns-client 38, quantumfs 7, 1 doctest); `sh tools/check-licensing.sh` PASS over 6 crates; `sh tools/check-licensing-mutants.sh` 7 of 7 rows fire |
 | #10 QNS parity instrument | `crates/qns-client/examples/record-probe.rs` prints one tab-separated line per command (`layout`, `decode <path> [table]`, `span`, `verify <path> <pubkey-hex>`) and decides nothing itself; `tools/qns-parity.mjs` supplies the expectations from `specs/qns/fixtures*/manifest.json` and derives the signed-span ceiling from the schema field table rather than reading a recorded number; `tools/qns-mutate.mjs` holds the eight Rust-side rule breaks; `tools/qns-parity-local.sh` builds the probe, runs the control, then copies the crate to scratch and rebuilds it per mutant; `tools/qns-live-read.sh` reads the running node. `decode` takes a table argument because `decode_any` reports the first candidate's rule for bytes no layout accepts, so a v2 mutant prints a v1 rule; the table selection the argument skips is still graded by every `span` row, which goes through `decode_any` and prints the layout name. | `sh tools/qns-parity-local.sh` (TMPDIR on `/dev/sda1`): PASS, control 87 of 87 rows agree, and the eight mutants move 4, 4, 17, 4, 19, 55, 2 and 2 rows, each with the same 87-row set graded; `sh tools/qns-live-read.sh`: 9 of 10 cells pass, 28 published records inside the v1 ceilings (span 144, total 4240) with `bytes − span = 64` on every one, `proxy_not_absolute_form` on origin-form, status 200 with `x-cr8-proxy: forwarded` and `x-cr8-site` on a published name. The failing cell is `cache-control: no-store` on `/qns/records`: the node binary here is `/home/baba/.local/bin/cr8-client` dated 2026-12-03 and that header entered `cr8-client-rs/src/qns_records.rs` in `fbc6f4f8` on 2026-12-04, so the deployment predates the contract. |
 | #11 QNS documentation | `PROTOCOLS.md` gained §6 (record layout as table data, the BIP-340 rule names, §6.1 the no-signing-key ruling with both consequences, §6.2 the two instruments and their reads); `README.md` maintainer-only check section names both scripts; `CONTRIBUTING.md` step 3 asks for them on a QNS change and lists `test:qns`; this worklog's item 7 now states what is left on the QNS path | `grep -c` finds §6 and both subsections in `PROTOCOLS.md`; every new table row carries 4 pipes (3 cells); `sh tools/check-licensing.sh` PASS after the prose change; the commands in §6.2 are the ones this run executed, with the row counts quoted from its own output |
+| #12 frame table and encoder (first increment of task #12) | `crates/qns-client/src/layout.rs` gained `FRAME_V2`, the table for `specs/htq/frame.v2.json` — 11 header fields and 4 bodies, `content_type` under printable ASCII, `id` under lowercase hex, `sign_tag` empty and `signature_len` 0 because the schema states no digest domain — plus `Charset::Mime`, `Charset::HexLower`, `COMPRESSIONS`, `LAYOUTS`, `Layout::by_name` and `Layout::is_signed`; `codec::encode` and `codec::encode_vec` write either shape, deriving every length field from the body it measures and refusing a body over its ceiling rather than truncating it; `examples/record-probe.rs` gained `roundtrip <path> <table>` and an optional table on `span` and `verify`, and zeroes each length field before the write so the row grades the derivation; `tools/qns-parity.mjs` reads `specs/htq/fixtures` as a third set and compares 17 encoder rows and 2 `unsigned_table` rows beside the existing decode and verdict rows; `tools/qns-mutate.mjs` gained `encode-no-derived-lengths`, and `charset-not-applied` was re-pointed at the rewritten `check_charset`; `src/tests.rs` gained six tests over the derived sizes, the four manifest cases, 14 single-edit rule refusals and the encoder's own refusals. One defect fixed on the way: `encode` called `check_match` with 3 of its 4 arguments, so every length-vs-discriminator agreement was compared against the field's ceiling instead of its value | `sh tools/qns-parity-local.sh` with `TMPDIR` and `CARGO_TARGET_DIR` on `/dev/sda1`: PASS — control 126 of 126 rows agree, and the nine mutants move 3, 4, 4, 4, 4, 17, 17, 25 and 61 rows each against the same graded total; of those, `encode-no-derived-lengths` moves 5 rows named `encode:frame:*` and `charset-not-applied` moves 2 (`decode:frame:mutant-id-bad-charset.bin`, `decode:frame:mutant-content_type-bad-charset.bin`), so the frame set is graded rather than merely present; `cargo test -p qns-client --locked`: 44 passed, 0 failed, plus 1 doctest; `cargo fmt --all --check` rc 0, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` rc 0, `cargo test --workspace --locked --offline` rc 0 (acl-interpreter 14, cod-client 25, io-uring-layer 4, nara-engine 20, qns-client 44, quantumfs 7, 1 doctest), `sh tools/check-licensing.sh` PASS over 6 crates, `sh tools/check-licensing-mutants.sh` 7 of 7 rows fire |
 
 ## Licensing and gate work in the same pass
 
@@ -74,17 +75,18 @@ Recorded here so the README and ARCHITECTURE can stay shorter than the truth.
 6. The conductor row set is not vendored. `tools/parity-local.sh` reads it from a
    private checkout through `CR8OS_PATH` and therefore runs on a maintainer host,
    not in CI.
-7. Blocked on the owner: publishing `qns-native` and the `specs/qns` record
-   schemas. The two layouts exist as a table in
+7. Blocked on the owner: publishing `qns-native` and the schemas under `specs/qns`
+   and `specs/htq`. The three layouts exist as a table in
    `crates/qns-client/src/layout.rs`, and `tools/qns-parity-local.sh` compares
-   that table against the schema-generated fixture expectations, but it reads
-   `specs/qns/` from the private checkout, so the comparison runs on a maintainer
-   host and nothing in CI grades the table against a published schema. The first
-   live proxied read is done (`tools/qns-live-read.sh`, rows below). What remains
-   on the QNS path is the query frame: `qns-client` has no encoder for the
-   `CT_QUERY` frame `POST /qns/query` takes, so a signed resolution today goes
-   through the forwarder's HTTP path rather than a record the browser asked for by
-   name.
+   those tables against the schema-generated fixture expectations, but it reads
+   both directories from the private checkout, so the comparison runs on a
+   maintainer host and nothing in CI grades a table against a published schema.
+   The first live proxied read is done (`tools/qns-live-read.sh`, rows below).
+   What remains on the QNS path is the query: the frame table and `codec::encode`
+   can write a `CT_QUERY` body, but nothing in this crate builds that frame, reads
+   an answer's frame, or derives the `qik` a name resolves to, so a signed
+   resolution today goes through the forwarder's HTTP path rather than a record the
+   browser asked for by name.
 
 ## Storage discipline
 

@@ -1,13 +1,14 @@
 #!/bin/sh
 # QNS record parity, and the mutation run that shows the comparison is sensitive.
 #
-# qns-client re-implements the record codec and the BIP-340 verifier the mesh uses. The schemas and
-# the fixture sets that state what each decoder must print live in the private cr8OS checkout under
-# `specs/qns/`, so this read runs on a maintainer host and not in CI: CI grades the crate's own tests
-# alone. `tools/qns-parity.mjs` does the comparing; this script builds the probe, runs the unmutated
-# control, then rebuilds the crate eight times with one rule broken each time and requires each of
-# those runs to report the same number of rows with a different answer. A mutant that leaves parity
-# green means the instrument cannot see that rule, which is a defect in the instrument.
+# qns-client re-implements the record codec, the frame codec and the BIP-340 verifier the mesh uses.
+# The schemas and the fixture sets that state what each decoder must print live in the private cr8OS
+# checkout under `specs/qns/` and `specs/htq/`, so this read runs on a maintainer host and not in CI:
+# CI grades the crate's own tests alone. `tools/qns-parity.mjs` does the comparing; this script builds
+# the probe, runs the unmutated control, then rebuilds the crate once per mutant listed in
+# `tools/qns-mutate.mjs`, each with one rule broken, and requires each of those runs to report the same
+# number of rows with a different answer. A mutant that leaves parity green means the instrument cannot
+# see that rule, which is a defect in the instrument.
 #
 # Nothing is written into the repository. Every mutant is applied to a copy of `crates/qns-client`
 # under a scratch directory, and that copy compiles into its own target directory so a mutated
@@ -15,8 +16,8 @@
 #
 # Usage (from the repository root):
 #   CR8OS_PATH=/path/to/cr8OS sh tools/qns-parity-local.sh
-# CARGO_TARGET_DIR and TMPDIR are honoured if set. TMPDIR should point at the external drive: a
-# mutant run compiles nine copies of the crate.
+# CARGO_TARGET_DIR and TMPDIR are honoured if set. TMPDIR should point at the external drive: this run
+# compiles the crate once for the control and once more for every mutant.
 
 set -u
 LC_ALL=C
@@ -38,6 +39,10 @@ done
 for f in record.v1.json record.v2.json fixtures/manifest.json fixtures-v2/manifest.json \
     fixtures-signed/manifest.json; do
     [ -r "$FIXTURE_ROOT/$f" ] || { echo "FAIL cannot read $FIXTURE_ROOT/$f; set CR8OS_PATH to the cr8OS checkout"; exit 1; }
+done
+HTQ_ROOT=$CR8OS_PATH/specs/htq
+for f in frame.v2.json fixtures/manifest.json fixtures/cases.txt; do
+    [ -r "$HTQ_ROOT/$f" ] || { echo "FAIL cannot read $HTQ_ROOT/$f; set CR8OS_PATH to the cr8OS checkout"; exit 1; }
 done
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/lucia-qns-parity.XXXXXX") || exit 1

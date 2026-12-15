@@ -9,8 +9,9 @@
 //! verifier uses, so a record refused on this side for `length_max` is refused on that side for
 //! `length_max` too.
 //!
-//! There is no encoder in this crate. Lucia reads records and verifies them; producing one needs
-//! the publisher's key, which the browser deliberately never holds.
+//! [`encode`] writes the bytes back. That is not a signing path: it frames a query, and it restates
+//! bytes this crate was given so a grade can ask whether the read model is closed. Producing a
+//! record's signature needs the publisher's key, which the browser deliberately never holds.
 
 use crate::layout::{Charset, Field, Kind, Layout};
 
@@ -110,6 +111,14 @@ fn load_le(p: &[u8], n: usize) -> u64 {
     v
 }
 
+/// The write half of [`load_le`]: the same little-endian order the schema's `endianness` states.
+fn store_le(p: &mut [u8], n: usize, mut v: u64) {
+    for slot in p.iter_mut().take(n) {
+        *slot = (v & 0xff) as u8;
+        v >>= 8;
+    }
+}
+
 fn check_scalar(f: &Field, v: u64) -> Result<(), Error> {
     if let Some(want) = f.must_equal {
         if v != want {
@@ -131,13 +140,19 @@ fn check_scalar(f: &Field, v: u64) -> Result<(), Error> {
 }
 
 fn check_charset(charset: Charset, p: &[u8]) -> Result<(), Error> {
-    if charset != Charset::DomainLabel {
+    let accepts = |c: u8| match charset {
+        Charset::None => true,
+        Charset::DomainLabel => {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'.' || c == b'-' || c == b'_'
+        }
+        Charset::Mime => (0x20..=0x7e).contains(&c),
+        Charset::HexLower => c.is_ascii_digit() || (b'a'..=b'f').contains(&c),
+    };
+    if charset == Charset::None {
         return Ok(());
     }
     for &c in p {
-        let ok =
-            c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'.' || c == b'-' || c == b'_';
-        if !ok {
+        if !accepts(c) {
             return Err(Error::Charset);
         }
     }
@@ -285,4 +300,118 @@ pub fn ok_line(l: &Layout, d: &Decoded) -> String {
         parts.push(format!("{}={}", f.id, value));
     }
     format!("OK {} {} {}", l.name, d.total, parts.join(";"))
+}
+
+/// What [`encode`] has to write: one slot per field of the table, a scalar in `v` for a numeric
+/// header field and bytes in `p` for every body and every fixed header field.
+pub struct Encoded {
+    pub v: Vec<u64>,
+    pub p: Vec<Vec<u8>>,
+}
+
+impl Encoded {
+    pub fn new(l: &Layout) -> Encoded {
+        Encoded {
+            v: vec![0u64; l.fields.len()],
+            p: vec![Vec::new(); l.fields.len()],
+        }
+    }
+}
+
+/// Write a frame or a record. The check order is [`decode`]'s, so bytes this function accepts are
+/// bytes this function reads back with the same field values.
+///
+/// The length fields are not arguments: each takes its value from the body it measures, so a caller
+/// cannot state a prefix that lies about its payload. A body longer than its declared ceiling, and
+/// a total longer than the table's `max_bytes`, are refused rather than truncated.
+///
+/// This is not a signing path. It writes the bytes; the signature over them comes from the node that
+/// holds the key, which is why the record tables' `sig` body is normally left empty here and the
+/// frame table has no digest domain at all.
+pub fn encode(l: &Layout, in_: &Encoded, buf: &mut [u8]) -> Result<usize, Fail> {
+    let n = l.fields.len();
+    if in_.v.len() != n || in_.p.len() != n {
+        return Err(Fail::buffer(Error::BadInput));
+    }
+    let mut val = vec![0u64; n];
+    let mut total = l.header_len;
+
+    for (i, f) in l.fields.iter().enumerate() {
+        if f.in_header {
+            if f.kind == Kind::Fixed && in_.p[i].len() != f.size as usize {
+                return Err(Fail::at(Error::BadInput, i));
+            }
+            if f.kind != Kind::Fixed {
+                val[i] = load_le(&in_.v[i].to_le_bytes(), field_width(f));
+            }
+            continue;
+        }
+        if f.length_of < 0 {
+            return Err(Fail::buffer(Error::BadInput));
+        }
+        if in_.p[i].len() > f.size as usize {
+            return Err(Fail::at(Error::LengthMax, i));
+        }
+        if in_.p[i].len() < f.min as usize {
+            return Err(Fail::at(Error::LengthMin, i));
+        }
+        total += in_.p[i].len();
+    }
+
+    for (i, f) in l.fields.iter().enumerate() {
+        if !f.in_header || f.kind == Kind::Fixed {
+            continue;
+        }
+        if f.measures >= 0 {
+            val[i] = in_.p[f.measures as usize].len() as u64;
+        }
+    }
+
+    for (i, f) in l.fields.iter().enumerate() {
+        if f.in_header && f.kind != Kind::Fixed {
+            check_scalar(f, val[i]).map_err(|e| Fail::at(e, i))?;
+        }
+    }
+    for (i, f) in l.fields.iter().enumerate() {
+        check_match(l, f, &val, val[i]).map_err(|e| Fail::at(e, i))?;
+    }
+    for (i, f) in l.fields.iter().enumerate() {
+        if !f.in_header {
+            check_charset(f.charset, &in_.p[i]).map_err(|e| Fail::at(e, i))?;
+        }
+    }
+
+    if total > buf.len() || total > l.max_bytes {
+        return Err(Fail::buffer(Error::BadInput));
+    }
+
+    for (i, f) in l.fields.iter().enumerate() {
+        if !f.in_header {
+            continue;
+        }
+        let o = f.offset as usize;
+        if f.kind == Kind::Fixed {
+            buf[o..o + f.size as usize].copy_from_slice(&in_.p[i]);
+        } else {
+            store_le(&mut buf[o..], field_width(f), val[i]);
+        }
+    }
+    let mut pos = l.header_len;
+    for (i, f) in l.fields.iter().enumerate() {
+        if f.in_header {
+            continue;
+        }
+        buf[pos..pos + in_.p[i].len()].copy_from_slice(&in_.p[i]);
+        pos += in_.p[i].len();
+    }
+    Ok(pos)
+}
+
+/// [`encode`] with the buffer sized from the table, for a caller that has the fields and not the
+/// allocation.
+pub fn encode_vec(l: &Layout, in_: &Encoded) -> Result<Vec<u8>, Fail> {
+    let mut buf = vec![0u8; l.max_bytes];
+    let n = encode(l, in_, &mut buf)?;
+    buf.truncate(n);
+    Ok(buf)
 }

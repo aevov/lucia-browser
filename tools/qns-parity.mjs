@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// QNS record parity: what `qns-client` concludes, against what the schema generator recorded.
+// QNS record and frame parity: what `qns-client` concludes, against what the schema generator recorded.
 //
-// The three fixture sets under `specs/qns/` are produced by `tools/qschema.mjs` and
+// The fixture sets under `specs/qns/` and `specs/htq/` are produced by `tools/qschema.mjs` and
 // `tools/qns-sign.mjs` in the private cr8OS checkout, and each manifest states, per fixture, the
 // codec line both decoders must print, the signed span, the tagged digest, and the BIP-340 verdict
-// under each fixture key. This script drives the Rust probe over those files and diffs the rows.
+// under each fixture key. Each `cases[]` entry also carries an `ENC` line, the bytes an encoder given
+// that case must write, which is what grades this crate's encoder against data this crate did not
+// produce. This script drives the Rust probe over those files and diffs the rows.
 //
 // It is the read that CI cannot run: the schemas and fixtures are not published, so the comparison
 // happens on a maintainer host. `tools/qns-parity-local.sh` is the wrapper that builds the probe and
@@ -40,6 +42,7 @@ if (!opt.spec || !opt.probe) fail("usage: --spec <cr8OS checkout> --probe <recor
 
 const specRoot = resolve(opt.spec);
 const qnsRoot = join(specRoot, "specs/qns");
+const htqRoot = join(specRoot, "specs/htq");
 const read = (p) => {
   try {
     return readFileSync(p, "utf8");
@@ -65,28 +68,36 @@ function deriveSignedMax(schema) {
   let signed = 0;
   for (const f of schema.fields) {
     if (f.kind in WIDTHS) signed += WIDTHS[f.kind];
-    else if (f.kind === "fixed") signed += f.len ?? schema.abi.pq_bind_len;
-    else if (f.id !== "sig") signed += lenFields.get(f.length_ref) ?? 0;
+    else if (f.kind === "fixed") {
+      const w = f.len ?? schema.abi?.pq_bind_len;
+      if (w === undefined) fail(`${schema.name}: fixed field ${f.id} states no width`);
+      signed += w;
+    } else if (f.id !== "sig") signed += lenFields.get(f.length_ref) ?? 0;
   }
   return signed;
 }
 
 const rows = [];
 const commands = [];
-const add = (name, expected, got) => rows.push({ name, expected, got });
 
 /* ── layout tables ──────────────────────────────────────────────────────────────── */
 
-const layoutName = { 1: "qns_record_v1", 2: "qns_record_v2" };
+// Three generated tables, each with the fixture directory that its own generator wrote beside it. The
+// row name comes from the schema and the manifest rather than from a list here, so a renamed table
+// shows up as a layout mismatch instead of as a missing row.
 const sets = [
-  { dir: join(qnsRoot, "fixtures"), schema: join(qnsRoot, "record.v1.json"), version: 1 },
-  { dir: join(qnsRoot, "fixtures-v2"), schema: join(qnsRoot, "record.v2.json"), version: 2 },
+  { dir: join(qnsRoot, "fixtures"), schema: join(qnsRoot, "record.v1.json"), label: "v1" },
+  { dir: join(qnsRoot, "fixtures-v2"), schema: join(qnsRoot, "record.v2.json"), label: "v2" },
+  { dir: join(htqRoot, "fixtures"), schema: join(htqRoot, "frame.v2.json"), label: "frame" },
 ];
 
 for (const s of sets) {
   const manifest = readJson(join(s.dir, "manifest.json"));
   const schema = readJson(s.schema);
-  const name = layoutName[s.version];
+  if (schema.name !== manifest.name) {
+    fail(`${s.dir}: the manifest names ${manifest.name} and the schema names ${schema.name}`);
+  }
+  const name = manifest.name;
   commands.push(["layout", name]);
   s.line = name;
   s.expect = {
@@ -94,8 +105,10 @@ for (const s of sets) {
     header_len: manifest.header_len,
     max_bytes: manifest.max_bytes,
     signed_max: deriveSignedMax(schema),
-    sign_tag: schema.abi.sign_tag,
-    signature_len: schema.abi.register_sig_len,
+    // A schema with no `abi` block states no digest domain, and the table that mirrors it must carry
+    // none: the probe prints `-` and 0 for such a layout, which is what these two reads compare.
+    sign_tag: schema.abi?.sign_tag ?? "-",
+    signature_len: schema.abi?.register_sig_len ?? 0,
     fields: schema.fields.length,
   };
   s.manifest = manifest;
@@ -115,7 +128,7 @@ for (const s of sets) {
     const path = fixturePath(s.dir, f.file);
     commands.push(["decode", path, s.line]);
     rows.push({
-      name: `decode:v${s.version}:${f.file}`,
+      name: `decode:${s.label}:${f.file}`,
       expected: f.ok_line,
       probeKey: `DECODE\t${path}`,
     });
@@ -132,11 +145,42 @@ for (const s of sets) {
     const path = fixturePath(s.dir, file);
     commands.push(["decode", path, s.line]);
     rows.push({
-      name: `case:v${s.version}:${label}`,
+      name: `case:${s.label}:${label}`,
       expected: `OK ${s.line} ${hexbytes.length / 2} ${fields}`,
       probeKey: `DECODE\t${path}`,
     });
   }
+}
+
+/* ── encoder rows: the ENC line each manifest records ───────────────────────────── */
+
+// The generator states, for every case and for each set's `good.bin`, the exact bytes an encoder given
+// that case's field values must write. `roundtrip` reads those fixtures, zeroes each length field, and
+// hands the record to `codec::encode`, so what the row grades is the derivation of a length from the
+// body it measures plus the write of every field, and the second decode grades the read. Nothing here
+// is this crate's own number: `encode_line` and `ok_line` come from the manifests.
+
+for (const s of sets) {
+  for (const c of s.manifest.cases) {
+    const path = fixturePath(s.dir, c.file);
+    commands.push(["roundtrip", path, s.line]);
+    rows.push({
+      name: `encode:${s.label}:${c.name}`,
+      expected: `${c.encode_line} equal ${c.ok_line}`,
+      probeKey: `ROUNDTRIP\t${path}`,
+      flat: 2,
+    });
+  }
+  const good = s.manifest.fixtures.find((f) => f.outcome === "ok" && f.bytes);
+  if (!good) fail(`${s.dir}: no ok fixture carries recorded bytes`);
+  const path = fixturePath(s.dir, good.file);
+  commands.push(["roundtrip", path, s.line]);
+  rows.push({
+    name: `encode:${s.label}:${good.file}`,
+    expected: `ENC ${s.line} ${good.bytes.length / 2} ${good.bytes} equal ${good.ok_line}`,
+    probeKey: `ROUNDTRIP\t${path}`,
+    flat: 2,
+  });
 }
 
 /* ── signed spans and per-key verdicts ─────────────────────────────────────────── */
@@ -184,6 +228,34 @@ for (const c of signed.cases) {
       sigLenField: c.sig_len_field,
     });
   }
+}
+
+/* ── the frame table states no digest domain ────────────────────────────────────── */
+
+// The frame schema has no `abi` block, so a caller that asks it for a span, or for a verdict on one,
+// is refused by name instead of being handed a hash of bytes no key was ever meant to cover.
+// `qns-native/src/query.rs:226-233` leaves the frame's `sig` body empty for the same reason: the record
+// inside an answer is the signed artifact. These two rows grade that through the probe rather than
+// through the crate's own types, on both commands that would consume a digest.
+{
+  const frame = sets.find((s) => s.label === "frame");
+  const path = fixturePath(frame.dir, "good.bin");
+  commands.push(["span", path, frame.line]);
+  rows.push({
+    name: "span:frame:unsigned_table",
+    expected: `ERR unsigned_table ${frame.line}`,
+    probeKey: `SPAN\t${path}`,
+    flat: 2,
+  });
+  const key = verifyKeys[0];
+  if (!key) fail("the signed manifest states no key, so the frame's verify refusal row has no pubkey");
+  commands.push(["verify", path, signed.keys[key].pubkey, frame.line]);
+  rows.push({
+    name: `verify:frame:unsigned_table:${key}`,
+    expected: `ERR unsigned_table ${frame.line}`,
+    probeKey: `VERIFY\t${path}\t${signed.keys[key].pubkey}`,
+    flat: 3,
+  });
 }
 
 /* ── run the probe ─────────────────────────────────────────────────────────────── */
@@ -249,6 +321,11 @@ for (const row of rows) {
     const f = parts.slice(3);
     const sigLen = sigLenRead.get(`SPAN\t${row.probeKey.split("\t")[1]}`) ?? row.sigLenField;
     got = contractVerdict(f[0], sigLen);
+  } else if (row.flat !== undefined) {
+    // ROUNDTRIP <path> ENC <table> <len> <hex> <equal|different> <line>, and the two rows that report
+    // `ERR unsigned_table <table>`. The probe separates these columns with tabs; the manifest states
+    // one space-separated expectation, so the row is flattened before it is compared.
+    got = parts.slice(row.flat).join(" ");
   } else {
     // DECODE <path> <line>
     got = parts.slice(2).join("\t");
