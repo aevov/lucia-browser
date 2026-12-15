@@ -6,7 +6,9 @@
 # outside the extent is refused rather than moved, a3 a request that reached no
 # forwarder reports a transport finding and no trust state, a4 a registry is read only
 # under the digest the caller pinned and a key with no home reports no home rather than
-# the first row, a7 the round trip keeps every field — and a test that only ever passes
+# the first row, a6 a draw command the canvas refuses takes the whole payload with it
+# rather than leaving a shorter one, a7 the round trip keeps every field — and a test
+# that only ever passes
 # proves nothing about a refusal. This script breaks each rule in a scratch copy of the
 # repository, runs
 # `cargo test -p browser-shell` there, and requires the named rows to fail and to be
@@ -185,9 +187,10 @@ if restore_pristine && apply_mutant layout.rs "$clamp_from" "$clamp_to"; then
         tail -6 "$scratch/clamp-coordinate.out" | sed 's/^/       /'
         fail=1
     else
-        grade_mutant clamp-coordinate 2 \
+        grade_mutant clamp-coordinate 3 \
             layout::tests::an_out_of_range_coordinate_is_refused_and_not_moved \
-            layout::tests::a_y_beyond_the_extent_is_refused_too
+            layout::tests::a_y_beyond_the_extent_is_refused_too \
+            wire::tests::a_command_the_canvas_refuses_refuses_the_whole_payload
     fi
 else
     echo "FAIL clamp-coordinate: the substitution did not apply to shell/src/layout.rs"
@@ -225,7 +228,10 @@ fi
 # a7 — the per-field scan. A placement that carries no colour is the edit that makes
 # the round-trip row read short. It also removes the call that grades a colour
 # channel, so the channel-refusal row fails with it and the engine row that unwraps
-# the colour fails too: one edit, three rows, all named here.
+# the colour fails too. The same edit reaches the payload encoder: the row that lists
+# the names a card carries requires the colour to be an array, and the row that builds
+# an update entry by hand compares it against a created card. One edit, five rows, all
+# named here.
 colour_from='            color: Some(checked_color(*color)?),'
 colour_to='            color: None,'
 if restore_pristine && apply_mutant layout.rs "$colour_from" "$colour_to"; then
@@ -234,13 +240,37 @@ if restore_pristine && apply_mutant layout.rs "$colour_from" "$colour_to"; then
         tail -6 "$scratch/placement-drops-colour.out" | sed 's/^/       /'
         fail=1
     else
-        grade_mutant placement-drops-colour 3 \
+        grade_mutant placement-drops-colour 5 \
             layout::tests::the_layout_a_session_drew_round_trips_and_loses_no_field \
             layout::tests::every_op_the_engine_emits_places_inside_the_extent \
-            layout::tests::a_colour_channel_outside_the_unit_range_is_refused
+            layout::tests::a_colour_channel_outside_the_unit_range_is_refused \
+            wire::tests::the_payload_carries_exactly_the_fields_the_renderer_reads \
+            wire::tests::an_update_entry_carries_a_null_colour_rather_than_no_colour
     fi
 else
     echo "FAIL placement-drops-colour: the substitution did not apply to shell/src/layout.rs"
+    fail=1
+fi
+
+# a6 — the batch the encoder refuses. Dropping a refused card rather than aborting
+# leaves a front-end with four of five cards, which is a layout the engine never drew,
+# and the payload would then be shorter instead of absent. The row that grades this
+# asserts both halves — that `placements` returns the refusal and that `payload`
+# returns no text — and keeps the five accepted cards as its control, so only it
+# moves.
+drop_from='    commands.iter().map(place).collect()'
+drop_to='    Ok(commands.iter().filter_map(|c| place(c).ok()).collect())'
+if restore_pristine && apply_mutant wire.rs "$drop_from" "$drop_to"; then
+    if run_suite refused-card-dropped; then
+        echo "FAIL refused-card-dropped: the suite is green with a payload that drops the card the canvas refused"
+        tail -6 "$scratch/refused-card-dropped.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant refused-card-dropped 1 \
+            wire::tests::a_command_the_canvas_refuses_refuses_the_whole_payload
+    fi
+else
+    echo "FAIL refused-card-dropped: the substitution did not apply to shell/src/wire.rs"
     fail=1
 fi
 

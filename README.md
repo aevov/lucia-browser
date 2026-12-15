@@ -32,12 +32,21 @@ Lucia is powered by the **Nara Engine**, the world's first Hyper-Orchestration b
 ### Prerequisites
 - **Rust Toolchain**: Install via [rustup.rs](https://rustup.rs/).
 - **Node.js**: used only by the `npm run` aliases below, which call `cargo`.
-- **Tauri CLI**: `cargo install tauri-cli`, for the browser shell once `src-tauri/` lands. The engine crates build without it.
+- **Tauri CLI**: not needed on your machine. `src-tauri/` is a cargo workspace of its own and
+  the root manifest excludes that directory, so no command run at the repository root
+  resolves Tauri. The `bundle` job of `.github/workflows/ci.yml` builds it, on a runner that
+  installs `libwebkit2gtk-4.1-dev`.
 
 ### Checks that run today
 ```bash
 # Engine tests for the whole workspace
 cargo test --workspace --locked
+
+# The shell's rules, headless: the cursor, the layout, the two resolution paths, the payload
+cargo test -p browser-shell --locked
+
+# The card renderer against the payload Rust writes. No window, no webkit.
+npm run test:render
 
 # The same through npm, plus the feature matrix and the licensing gate
 npm test
@@ -45,8 +54,11 @@ npm run check
 ```
 
 Every check above also runs in CI (`.github/workflows/ci.yml`): the format check,
-`clippy -D warnings`, a release build and a five-entry feature matrix on each
-push, so nothing here has to be compiled locally. Results are on the Actions tab.
+`clippy -D warnings`, a release build and a five-entry feature matrix; the shell's mutation
+rows and its dependency-boundary read; the card-renderer gate; the licensing gate and the run
+that grades it; and a Tauri bundle build whose artifact digest the job summary prints. Nothing
+here has to be compiled locally.
+Results are on the Actions tab.
 When you do compile, point the output outside the tree:
 
 ```bash
@@ -69,12 +81,20 @@ broken at a time to show the comparison moves.
 records through the ceilings this crate derives. Neither is in CI. See
 [PROTOCOLS.md](PROTOCOLS.md#6-qns-name-records-and-the-local-forwarder).
 
-### Not in this tree yet
-`src/` and `src-tauri/` are still to come, so
-`cargo tauri build` and `cargo tauri dev` have nothing to build here. The shell
-library they will link, `shell/`, is in the tree and graded headlessly by
-`cargo test -p browser-shell`, which needs no window and no webkit. The engine
-crates under `crates/` are complete and tested.
+### What the bundle does today
+`src-tauri/` and `src/` are in the tree. The binary is one window with two commands,
+`run_acl` and `draw_payload`; the page runs an ACL program and paints the cards the engine
+appended to its draw queue. It is built by CI, not here: acceptance row a6 of
+[docs/browser-shell-plan.md](docs/browser-shell-plan.md) is graded by the `bundle` job for the
+compile and by `tools/shell-render-local.sh` for the renderer, and the deb's digest is printed
+in that job's summary.
+
+What is not implemented is the other half of the picture above. There is no tab strip, no
+address bar and no document surface, so Mode A of
+[ARCHITECTURE.md](ARCHITECTURE.md) has no code in this repository. `shell/src/resolve.rs`
+resolves a `.q` name through the local forwarder and `shell/src/cod.rs` resolves a COD share
+key to a conductor URL, and neither result reaches the webview yet. The engine crates under
+`crates/` are complete and tested.
 
 ## 🏛️ Architecture & Lineage
 Lucia is a core component of the **Wakanda Technologies 4.0 Generation**.

@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "lucia-browser"
+version = "1.0.0"
+description = "The Lucia browser bundle: the Tauri binary that exposes the MIT shell as commands and loads the front-end in ../src."
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+repository = "https://github.com/aevov/lucia-browser"
+
+# This manifest is deliberately not a member of the repository workspace: root
+# `Cargo.toml` lists `shell/` but excludes this directory, so `cargo test --workspace`,
+# `cargo clippy --workspace` and `cargo build --workspace` never resolve Tauri. The
+# bundle compiles in CI, in the `bundle` job of `.github/workflows/ci.yml`, which is where
+# the webkit development headers are installed. Acceptance row a5 in
+# docs/browser-shell-plan.md is what keeps that split from collapsing inwards.
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+browser-shell = { path = "../shell" }
+nara-engine = { path = "../crates/nara-engine" }
+quantumfs = { path = "../crates/quantumfs" }
+tauri = { version = "2", features = [] }
+tokio = { version = "1.35", features = ["sync"] }

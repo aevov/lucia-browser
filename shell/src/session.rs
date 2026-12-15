@@ -36,33 +36,38 @@ impl Session {
     }
 }
 
+/// The script acceptance row a1 runs: one op of each of three kinds, drawing three
+/// cards. Modules other than this one read it through `crate::session::THREE_OPS` so the
+/// payload rows are graded over the same commands a1 reads rather than a copy.
+#[cfg(test)]
+pub(crate) const THREE_OPS: &str = "◬<2> s\n⧈ s \"HADAMARD\"\n⟓ s";
+
+/// A session over a scratch QuantumFS directory, tagged so two modules' rows cannot
+/// collide, with the directory it writes to.
+#[cfg(test)]
+pub(crate) fn test_session(tag: &str) -> (Session, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!(
+        "browser-shell-{tag}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let qfs = std::sync::Arc::new(tokio::sync::RwLock::new(
+        quantumfs::QuantumFS::new(&dir).unwrap(),
+    ));
+    (Session::new(NaraRuntime::new(qfs)), dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use nara_engine::DrawCommand::CreateCard;
-    use quantumfs::QuantumFS;
-
-    /// The script the engine's own draw-queue test runs, so the card ids this crate
-    /// reads are the ids the engine's test names rather than ids written here.
-    const THREE_OPS: &str = "◬<2> s\n⧈ s \"HADAMARD\"\n⟓ s";
-
-    fn scratch() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "browser-shell-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.subsec_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn session() -> (Session, std::path::PathBuf) {
-        let dir = scratch();
-        let qfs = Arc::new(RwLock::new(QuantumFS::new(&dir).unwrap()));
-        (Session::new(NaraRuntime::new(qfs)), dir)
+        test_session("session")
     }
 
     #[tokio::test]

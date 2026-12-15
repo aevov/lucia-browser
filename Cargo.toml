@@ -9,6 +9,11 @@ members = [
     "crates/qns-client",
     "shell",
 ]
+# The bundle is its own workspace: src-tauri/Cargo.toml carries a [workspace] table so that
+# tauri's build script resolves its dependencies there. It is listed as excluded so that a
+# reader of this file can see the boundary, and so that a future `members = ["*"]` cannot
+# silently pull the Tauri dependency graph into the engine's `cargo test --workspace`.
+exclude = ["src-tauri"]
 
 [profile.release]
 lto = "thin"

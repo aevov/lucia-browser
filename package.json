@@ -16,6 +16,7 @@
     ],
     "author": "WPWakanda LLC",
     "license": "MIT",
+    "type": "module",
     "scripts": {
         "fmt": "cargo fmt --all",
         "fmt:check": "cargo fmt --all --check",
@@ -28,7 +29,8 @@
         "test:engine": "cargo test -p nara-engine --locked && cargo test -p io-uring-layer --locked --features io_uring -- --nocapture && cargo test -p quantumfs --locked --features io_uring,ffi",
         "test:shell": "cargo test -p browser-shell --locked",
         "mutants:shell": "sh tools/shell-mutants.sh",
+        "test:render": "sh tools/shell-render-local.sh",
         "test:licensing": "sh tools/check-licensing.sh && sh tools/check-licensing-mutants.sh",
-        "check": "npm run fmt:check && npm run lint && npm test && npm run test:cod && npm run test:qns && npm run test:engine && npm run test:licensing"
+        "check": "npm run fmt:check && npm run lint && npm test && npm run test:cod && npm run test:qns && npm run test:engine && npm run test:render && npm run test:licensing"
     }
 }

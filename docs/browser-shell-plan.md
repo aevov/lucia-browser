@@ -1,20 +1,26 @@
 # Browser shell plan: the host that paints the draw queue
 
 Written 2026-12-15 for task #13, and revised the same day after the owner's answer on
-persistence and three times more as increments landed. This document states what
+persistence and four times more as increments landed. This document states what
 was in the tree, the route recommended and the measurement behind it, the split that
 keeps the heavy build off this machine, seven acceptance rows each of which fails
 when the code it grades is broken, and where user data is to live — section 6, which
 records what the aevovq3 account publishes today and why this increment does not
 depend on it.
 
-Status as of the fourth revision: `shell/`, package `browser-shell`, has landed, and
-rows a1, a2, a3, a4, a5 and a7 are graded against it by `cargo test -p browser-shell
---locked` and `tools/shell-mutants.sh`, with the reads recorded in `WORKLOG.md` under
-"browser shell (task #13)". Row a6 is the one left: there is still no `src-tauri/` or
-`src/` in the tree, so no bundle builds in CI and no front-end renderer exists to
-grade. Section 1 below is the read taken before the shell landed, so its crate count
-is one short of the tree today.
+Status as of the fifth revision: `shell/`, package `browser-shell`, carries the session,
+the card layout, the two resolution paths and the draw payload. Rows a1, a2, a3, a4 and a7
+are graded against it by `cargo test -p browser-shell --locked` and by the mutants in
+`tools/shell-mutants.sh`; a5 by the `cargo tree` step of `.github/workflows/ci.yml`; the
+reads are recorded in `WORKLOG.md` under "browser shell (task #13)". Row a6 landed with
+this revision: `src-tauri/` is the bundle, `src/` is the front-end, and the row's two
+halves are graded by two instruments. The renderer half is
+`tools/shell-render-local.sh`, which runs on this machine against the drive and needs no
+webkit headers because it builds only the shell crate. The compile half is the `bundle` job
+of the workflow, whose read belongs to the Actions run and not to this document — the
+WORKLOG names the run it was read from. Section 1 below is the read taken before the shell
+landed, so its crate count is one short of the tree today and its statement that no `src/`
+or `src-tauri/` exists is a statement about that earlier tree.
 
 ## 1. What is in the tree
 
@@ -111,6 +117,14 @@ local one. The license boundary is graded by the existing checker, which the new
 directory extends rather than replaces: `shell/Cargo.toml` declares MIT, ships the MIT
 text at `shell/LICENSE`, and no manifest under `crates/` changes.
 
+The wire form of a card is decided in one place. `shell/src/wire.rs` holds `DrawPayload`,
+`placements` and `payload`; `src-tauri/src/main.rs` returns the string that function
+produces and names no field of it; `src/render/cards.js` is the only reader. A third place
+that restated the names would be a third place for two of them to disagree, so
+`tools/shell-render-local.sh` counts the payload's field names inside `src-tauri/src` and
+requires that count to be zero, carrying the renderer's own count for the same pattern as
+the case where a match is expected.
+
 ## 4. The draw-queue cursor
 
 The queue is append-only and the engine does not drain it, so the shell keeps a
@@ -154,6 +168,25 @@ that exits 0.
   that value. Graded over the same three cards a1 reads. Fails when a position or a
   colour is kept somewhere the serialised form does not carry, because the round trip
   then reads short and the account store in section 6 would write a partial layout.
+
+Which instrument reads which row, as of the fifth revision. a1, a2, a3, a4, a7 and the
+encoder rules of a6 are rows of `cargo test -p browser-shell --locked`, and each refusal
+among them has a break in `tools/shell-mutants.sh` naming the rows it must move. a5 is the
+`cargo tree -p browser-shell --locked` step of the `shell-mutants` job. a6 is read in two
+halves: `tools/shell-render-local.sh` grades the renderer against the payload
+`shell/examples/draw_json.rs` emits, and the `bundle` job of `.github/workflows/ci.yml`
+grades the compile. The first runs on this machine and needs no webkit headers, because it
+builds only the shell crate. The second does not run here, which is the point of section 3.
+
+Which instrument reads each row, as of the fifth revision. a1, a2, a3, a4, a6's encoder
+rules and a7 are rows of `cargo test -p browser-shell --locked`, and each refusal among
+them has a mutant in `tools/shell-mutants.sh` that names the rows it must move. a5 is the
+`cargo tree -p browser-shell --locked` step of the `shell-mutants` job. a6's two halves are
+read apart from each other: `tools/shell-render-local.sh` grades the renderer against the
+payload `shell/examples/draw_json.rs` emits, and the `bundle` job of
+`.github/workflows/ci.yml` grades the compile. The first runs on this machine; the second
+does not, because it is the one build in this repository that needs webkit development
+headers.
 
 ## 6. Where user data lives
 
@@ -238,3 +271,11 @@ identity with the operator's node. An aevovq3 account store for layouts and user
 which section 6 records as the next task and which waits on the tier read there. A
 bundle build on this machine. And a second renderer: the draw queue is the only source
 of painted frames, which is why a1 and a2 grade the queue rather than a screenshot.
+
+Navigation is outside this plan too, and the distinction matters for what the front-end in
+`src/` may be said to do. That page runs an ACL program and paints the cards the engine
+drew. `shell/src/resolve.rs` turns a `.q` name into bytes and a status through the local
+forwarder, and no code passes those bytes to the webview: there is no address bar, no tab
+strip and no document surface in the bundle. `ARCHITECTURE.md` §2 describes both modes as
+the shape of the product: Mode B's spatial canvas is the half with code now, which is
+`shell/` plus `src/render/cards.js`, and Mode A's tab strip has no code in this repository.

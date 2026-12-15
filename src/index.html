@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-FileCopyrightText: 2026 WPWakanda LLC -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lucia</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <span class="mark" aria-hidden="true"></span>
+      <h1>Lucia</h1>
+      <form id="program" class="program">
+        <label class="field-label" for="script">ACL program</label>
+        <input
+          id="script"
+          name="script"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="◬&lt;2&gt; s / ⧈ s &quot;HADAMARD&quot; / ⟓ s"
+        />
+        <button type="submit">Run</button>
+      </form>
+      <p id="report" class="report" role="status">No program has run yet.</p>
+    </header>
+
+    <main>
+      <section class="mesh" aria-labelledby="mesh-heading">
+        <h2 id="mesh-heading">Mesh</h2>
+        <div id="canvas" class="canvas"></div>
+        <p id="count" class="count">0 cards</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span class="footer-rule" aria-hidden="true"></span>
+      <p class="footer-text">
+        Lucia draws from the Nara queue. The positions and colours here come from
+        <code>browser_shell::payload</code>; nothing in this page invents a card.
+      </p>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

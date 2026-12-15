@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //! The Lucia browser shell: a session over the Nara draw queue, the card layout that
-//! queue paints, the forwarder path a `.q` address takes to reach a body, and the COD
-//! path a share key takes to reach a conductor.
+//! queue paints, the payload a front-end reads, the forwarder path a `.q` address takes
+//! to reach a body, and the COD path a share key takes to reach a conductor.
 //!
 //! This crate carries no Tauri, webview or HTTP-stack dependency, so
 //! `cargo test -p browser-shell` grades the shell's rules on any machine that can
 //! build the engine. The binary that exposes it as commands lives in `src-tauri/`,
 //! outside the workspace, and CI compiles that; the boundary is graded by
-//! acceptance row a5 in `docs/browser-shell-plan.md`.
+//! acceptance row a5 in `docs/browser-shell-plan.md`. Because no card field is named in
+//! that binary, the JSON a front-end parses is decided here and nowhere else.
 //!
 //! Two dependencies reach outside this directory, and both are GPL-3.0-only:
 //! `qns-client`, which supplies the forwarder rules the `resolve` module reads, and
@@ -21,8 +22,10 @@ mod cod;
 mod layout;
 mod resolve;
 mod session;
+mod wire;
 
 pub use cod::{resolve_conductor, CodOutcome};
 pub use layout::{place, LayoutError, Placement, EXTENT};
 pub use resolve::{Outcome, Resolver};
 pub use session::Session;
+pub use wire::{payload, placements, DrawPayload};

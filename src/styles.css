@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 WPWakanda LLC */
+
+/* The shell's canvas. The five op hues are the ones the engine paints cards with
+   (crates/nara-engine/src/lib.rs, step 7), so the chrome and the cards share one set. */
+
+:root {
+  --ink: #0a0c14;
+  --ink-raised: #111527;
+  --line: #26304d;
+  --text: #e8ecf8;
+  --text-muted: #96a0c0;
+  --cyan: #00ccff;
+  --violet: #cc00ff;
+  --gold: #ffcc00;
+  --green: #00ff80;
+  --pink: #ff0080;
+  --card-width: 15%;
+  --card-height: 22%;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background:
+    radial-gradient(120% 90% at 12% -10%, rgba(0, 204, 255, 0.14), transparent 60%),
+    radial-gradient(110% 80% at 88% 0%, rgba(204, 0, 255, 0.12), transparent 55%),
+    var(--ink);
+  color: var(--text);
+  font: 15px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  grid-template-areas: "mark title program" "report report report";
+  gap: 0.75rem 1rem;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(17, 21, 39, 0.9), rgba(10, 12, 20, 0.6));
+}
+
+.mark {
+  grid-area: mark;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--cyan), var(--violet) 55%, var(--gold));
+  box-shadow: 0 0 18px rgba(0, 204, 255, 0.35);
+}
+
+.bar h1 {
+  grid-area: title;
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.program {
+  grid-area: program;
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.field-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.program input {
+  flex: 1;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--ink);
+  color: var(--text);
+  font: inherit;
+}
+
+.program input:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+  border-color: var(--cyan);
+}
+
+.program button {
+  padding: 0.5rem 1.1rem;
+  border-radius: 6px;
+  border: 1px solid var(--cyan);
+  background: rgba(0, 204, 255, 0.14);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.program button:hover {
+  background: rgba(0, 204, 255, 0.26);
+}
+
+.report {
+  grid-area: report;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.report[data-state="refused"] {
+  color: var(--pink);
+}
+
+.report[data-state="ok"] {
+  color: var(--green);
+}
+
+main {
+  padding: 1.25rem;
+}
+
+.mesh h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.canvas {
+  position: relative;
+  height: min(62vh, 34rem);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background:
+    linear-gradient(rgba(38, 48, 77, 0.4) 1px, transparent 1px) 0 0 / 100% 12.5%,
+    linear-gradient(90deg, rgba(38, 48, 77, 0.4) 1px, transparent 1px) 0 0 / 12.5% 100%,
+    var(--ink-raised);
+  overflow: hidden;
+}
+
+.count {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Positions, colours and resonance arrive on the element's own style from
+   src/render/cards.js. This block owns shape and the resonance glow. */
+.lucia-card {
+  position: absolute;
+  width: var(--card-width);
+  height: var(--card-height);
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(232, 236, 248, 0.28);
+  border-radius: 8px;
+  /* A card painted without a colour is an update: it keeps what it was created with, and
+     a brand new card with no colour paints the canvas colour rather than a made-up one. */
+  background-color: var(--ink-raised);
+  opacity: calc(0.55 + (var(--lucia-resonance, 1) * 0.45));
+  box-shadow: 0 0 calc(6px + (var(--lucia-resonance, 1) * 26px)) rgba(0, 204, 255, 0.28);
+}
+
+.lucia-card::after {
+  content: attr(data-card);
+  display: block;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: rgba(10, 12, 20, 0.85);
+  text-shadow: 0 1px 0 rgba(232, 236, 248, 0.35);
+}
+
+.footer {
+  padding: 1rem 1.25rem 1.4rem;
+}
+
+.footer-rule {
+  display: block;
+  height: 2px;
+  margin-bottom: 0.6rem;
+  background: linear-gradient(90deg, var(--cyan), var(--violet) 45%, var(--gold));
+}
+
+.footer-text {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.footer-text code {
+  color: var(--cyan);
+}

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The Lucia window calls the two commands this binary exposes: run an ACL program, read the cards it drew.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

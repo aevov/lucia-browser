@@ -14,7 +14,9 @@ The **UOE** is responsible for real-time resource allocation. It uses cognitive 
 ---
 
 ## 2. Hybrid Orchestration Model
-Lucia implements a unique dual-mode interface:
+Lucia's interface has two modes. As of 2026-12-15 the spatial canvas below (Mode B) is the
+one with code in this repository, and it is the half `docs/browser-shell-plan.md` grades;
+Mode A is a design.
 
 ### 🏙️ Mode A: Unified Tabs (Traditional)
 For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
@@ -22,11 +24,20 @@ For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
 - The engine prioritizes linear document reading and standard JS execution.
 - Performance is tuned for low latency and high compatibility with Gen3 web protocols.
 
+Nothing in this repository implements it. There is no tab strip, no address bar and no
+document surface: `src/index.html` is one canvas, and the `.q` and COD resolution paths in
+`shell/` return bytes and URLs that no webview consumes yet.
+
 ### 🌌 Mode B: Nara Spatial Mesh (Spatial Canvas)
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
 - Tabs are "unpinned" and become **WebsiteCards** in a 3D grid.
 - Users can cluster related cards together, forming "Neural Links" that synchronize state between disparate domains.
 - The canvas is backed by **QuantumFS**, the content-addressed chunk store, which persists the quantum states an ACL program declares. A card layout is not persisted: no code in this repository writes one, so a layout does not survive a restart. Cross-device and cross-identity replication is not implemented in this repository; see section 3, and the persistence route is recorded in [docs/browser-shell-plan.md](docs/browser-shell-plan.md) section 6.
+
+What is built of Mode B is its painted half: the engine appends a draw command per ACL draw
+op, `shell/src/layout.rs` places it inside the canvas extent, `shell/src/wire.rs` serialises
+the batch and `src/render/cards.js` turns that payload into positions and colours. A card on
+screen today is therefore a draw op the engine emitted, not a site that was loaded.
 
 ---
 
@@ -49,7 +60,8 @@ Lucia supports the next generation of decentralized communication:
 | `crates/cod-client` | COD coordinate and registry verification | in the tree |
 | `crates/qns-client` | QNS record layout, codec, BIP-340 verification, forwarder path | in the tree |
 | `shell/` | browser shell library: the draw-queue session, the card layout, the `.q` forwarder path and the COD conductor path | in the tree |
-| `src/`, `src-tauri/` | the Tauri binary and the front-end | not yet in the tree |
+| `src/` | the front-end: one canvas, and the card renderer `src/render/cards.js` | in the tree |
+| `src-tauri/` | the Tauri binary: two commands over `browser-shell`, built by CI | in the tree |
 
 QuantumFS stores and retrieves chunks. Replication, erasure coding and error
 correction are not implemented there; a state exists on the storage path it was

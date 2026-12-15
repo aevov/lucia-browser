@@ -1,9 +1,11 @@
 name: ci
 
 # Every check in this file runs on the runner, so a contributor needs no Rust
-# build on their own machine. `tools/parity-local.sh` is the one gate that is
-# deliberately absent here: it reads the private conductor registry from a
-# $CR8OS_PATH checkout and is meant to run on the maintainer's host.
+# build on their own machine. Three gates are deliberately absent:
+# `tools/parity-local.sh` and `tools/qns-parity-local.sh` read the private cr8OS
+# checkout (the JavaScript COD coordinate, and the QNS and HTQ schemas), and
+# `tools/qns-live-read.sh` reads the two loopback services a maintainer hosts on
+# this mesh. CI grades the Rust sides alone.
 
 on:
   push:
@@ -108,6 +110,47 @@ jobs:
       - name: every mutant moves exactly the rows named for it
         run: sh tools/shell-mutants.sh
 
+      # Acceptance row a5: the split in docs/browser-shell-plan.md section 3 is what keeps the
+      # heavy build off a contributor's machine, so it is read here rather than assumed. A
+      # tauri, wry or webkit entry in the shell's graph means a webview type reached
+      # browser-shell, which would make every job above depend on system libraries.
+      - name: the shell library resolves no webview dependency
+        run: |
+          cargo tree -p browser-shell --locked > shell-tree.txt
+          if grep -inE 'tauri|wry|webkit' shell-tree.txt; then
+            echo "FAIL browser-shell resolves a webview dependency"
+            exit 1
+          fi
+          echo "ok browser-shell resolves $(wc -l < shell-tree.txt) entries, none of them a webview"
+
+  front-end:
+    name: card renderer against the payload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/index
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      # Acceptance row a6: one encoder (browser_shell::payload in shell/src/wire.rs), one
+      # reader (src/render/cards.js). This runs the eight rows that compare the two over the
+      # payload the example emitted, then breaks the renderer in four places and the
+      # serialised name of one Placement field in one, and requires the rows named for each
+      # break to fail and no others. The crate break is what makes the read a read: without it
+      # a row that compares a payload field against the renderer's copy of the same field
+      # could agree with a rename on both sides and stay green.
+      #
+      # The gate builds into its own scratch target directory and honours TMPDIR, so no
+      # CARGO_TARGET_DIR is set here.
+      - name: the rows, then the five breaks
+        run: sh tools/shell-render-local.sh
+
   licensing:
     name: license boundary
     runs-on: ubuntu-latest
@@ -120,3 +163,67 @@ jobs:
       # rule that stops being visible to it fails the run instead of passing.
       - name: the licensing gate reports each rule it claims
         run: sh tools/check-licensing-mutants.sh
+
+  bundle:
+    name: tauri bundle (deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/index
+            ~/.cargo/git
+          key: ${{ runner.os }}-tauri-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-tauri-
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The list the Tauri v2 Linux prerequisites page names for a deb.
+      - name: webkit and bundling packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      # The format step in the rust job above covers the root workspace, which excludes this
+      # directory, so the bundle's own sources are checked here or not at all.
+      - name: bundle sources are formatted
+        run: |
+          rustup component add rustfmt
+          cd src-tauri && cargo fmt --all --check
+
+      # src-tauri is a workspace of its own and the root manifest excludes the directory, so no
+      # job above resolves Tauri. --locked here is the read that the committed
+      # src-tauri/Cargo.lock is the one that manifest asks for: a lock that drifted from the
+      # dependencies fails this step rather than being rewritten into the run.
+      - name: compile the bundle binary
+        run: cd src-tauri && cargo build --release --locked
+
+      - name: bundle the deb
+        run: cd src-tauri && npx --yes @tauri-apps/cli@2 build --bundles deb --ci
+
+      # The a6 claim is that a bundle exists, so the run publishes what it made: the file, its
+      # byte count and its digest, from the build that just finished.
+      - name: report the artifact
+        run: |
+          {
+            echo "### Lucia deb"
+            echo '```'
+            find src-tauri/target/release/bundle -name '*.deb' -printf '%s\t%p\n'
+            find src-tauri/target/release/bundle -name '*.deb' -exec sha256sum {} +
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          find src-tauri/target/release/bundle -name '*.deb' | grep -q .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lucia-deb
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 30
