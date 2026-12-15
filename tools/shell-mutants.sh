@@ -1,10 +1,11 @@
 #!/bin/sh
 # Mutation rows for the browser shell's acceptance criteria.
 #
-# docs/browser-shell-plan.md section 5 names seven rows a1 to a7. Three of them are
+# docs/browser-shell-plan.md section 5 names seven rows a1 to a7. Five of them are
 # rules about what the code refuses to do — a1 the cursor advances, a2 a coordinate
-# outside the extent is refused rather than moved, a7 the round trip keeps every
-# field — and a test that only ever passes proves nothing about a refusal. This
+# outside the extent is refused rather than moved, a3 a request that reached no
+# forwarder reports a transport finding and no trust state, a7 the round trip keeps
+# every field — and a test that only ever passes proves nothing about a refusal. This
 # script breaks each rule in a scratch copy of the repository, runs
 # `cargo test -p browser-shell` there, and requires the named rows to fail and to be
 # the only rows that fail. A mutant that leaves the suite green means the row cannot
@@ -14,20 +15,26 @@
 # scratch directory, every mutant is applied to that copy, and the copy's `shell/src`
 # is restored from a digest read of the real one before the next mutant.
 #
+# The number of tests the control must pass is derived from the sources rather than
+# pinned: it is the count of test attributes under `shell/src`, in both the plain
+# `#[test]` and `#[tokio::test]` forms, so a test that stops being compiled into the
+# target, or one marked `#[ignore]`, fails the run instead of quietly lowering the
+# bar this script was written against.
+#
 # This script does not honour an external CARGO_TARGET_DIR, and that is deliberate.
 # Measured 2026-12-15: pointed at a target directory a previous run had left behind,
 # the control run of the next invocation linked the previous run's last mutant and
 # reported three failing rows on an unmutated copy. A target directory that outlives
 # one run is a lever on what the control grades, so every invocation builds into its
-# own directory under the scratch root. Within one run the four invocations share it,
+# own directory under the scratch root. Within one run the invocations share it,
 # which is safe because the engine's dependencies are then compiled once and only
 # `browser-shell` rebuilds per mutant.
 #
 # Usage (from the repository root):
 #   sh tools/shell-mutants.sh
 # TMPDIR is honoured and should point at the external drive: the tests write their
-# QuantumFS directories there, and the scratch root and its target directory sit
-# under it.
+# QuantumFS directories there, the resolver tests bind ephemeral loopback ports, and
+# the scratch root and its target directory sit under it.
 
 set -u
 LC_ALL=C
@@ -35,12 +42,17 @@ export LC_ALL
 
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SHELL_SRC="$REPO/shell/src"
-EXPECTED_TESTS=9
 
-for tool in cargo node mktemp cp tar sha256sum; do
+for tool in cargo node mktemp cp tar sha256sum grep; do
     command -v "$tool" >/dev/null 2>&1 || { echo "FAIL $tool is not on PATH"; exit 1; }
 done
 [ -d "$SHELL_SRC" ] || { echo "FAIL $SHELL_SRC not found; run from the repository root"; exit 1; }
+
+source_tests=$(cat "$SHELL_SRC"/*.rs | grep -cE '^[[:space:]]*#\[[A-Za-z_:]*test\][[:space:]]*$')
+if [ "$source_tests" -lt 1 ]; then
+    echo "FAIL no test attributes found under $SHELL_SRC, so this script would grade nothing"
+    exit 1
+fi
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/lucia-shell-mutants.XXXXXX") || {
     echo "FAIL cannot create a scratch directory"
@@ -61,14 +73,17 @@ fail=0
 
 # restore_pristine — put the copy's shell sources back to the real tree's bytes and
 # prove it by digest. A restore that drifted would make the next mutant's row
-# unattributable, so this refuses rather than continuing.
+# unattributable, so this refuses rather than continuing. The file list is read from
+# the directory rather than typed, so a module added later is covered by the same
+# check without an edit here.
 restore_pristine() {
     cp -a "$pristine/." "$work/shell/src/" || return 1
-    for f in lib.rs layout.rs session.rs; do
-        a=$(sha256sum "$SHELL_SRC/$f" | cut -d' ' -f1)
-        b=$(sha256sum "$work/shell/src/$f" | cut -d' ' -f1)
+    for f in "$SHELL_SRC"/*.rs; do
+        base=${f##*/}
+        a=$(sha256sum "$SHELL_SRC/$base" | cut -d' ' -f1)
+        b=$(sha256sum "$work/shell/src/$base" | cut -d' ' -f1)
         if [ "$a" != "$b" ]; then
-            echo "FAIL restore drifted on shell/src/$f"
+            echo "FAIL restore drifted on shell/src/$base"
             return 1
         fi
     done
@@ -141,11 +156,11 @@ if ! run_suite control; then
     exit 1
 fi
 control_tests=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed.*/\1/p' "$scratch/control.out" | head -1)
-if [ "$control_tests" != "$EXPECTED_TESTS" ]; then
-    echo "FAIL control: read $control_tests passing tests, expected $EXPECTED_TESTS"
+if [ "$control_tests" != "$source_tests" ]; then
+    echo "FAIL control: read $control_tests passing tests, the sources under shell/src carry $source_tests test attributes"
     exit 1
 fi
-echo "ok   control: $control_tests of $control_tests tests pass"
+echo "ok   control: $control_tests of $source_tests tests pass"
 
 # a2 — the refusal. Clamping a coordinate onto the extent turns a refusal into a
 # silent move, which is the edit the plan names as the one that breaks a2.
@@ -227,8 +242,63 @@ else
     fail=1
 fi
 
+# a3 — the transport finding. Grading an empty response as though a forwarder had
+# answered it turns "nothing was listening" into a trust state about bytes never
+# received, which is the claim the row refuses. Both rows that read a transport
+# finding fail: the one with no listener and the one whose addresses are refused
+# before a connection.
+transport_from='            Err(e) => Outcome::Transport(e),'
+transport_to=$(cat <<'TO'
+            Err(_) => Outcome::Answered {
+                status: 0,
+                proxy_action: None,
+                body: Vec::new(),
+                verdict: Box::new(self.grade(
+                    url,
+                    &qns_client::proxy::Response {
+                        status: 0,
+                        headers: qns_client::trust::Headers(vec![]),
+                        body: Vec::new(),
+                    },
+                )),
+            },
+TO
+)
+if restore_pristine && apply_mutant resolve.rs "$transport_from" "$transport_to"; then
+    if run_suite transport-becomes-answer; then
+        echo "FAIL transport-becomes-answer: the suite is green with a transport finding graded as an answer"
+        tail -6 "$scratch/transport-becomes-answer.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant transport-becomes-answer 2 \
+            resolve::tests::with_no_forwarder_listening_the_outcome_carries_no_trust_state \
+            resolve::tests::an_address_the_forwarder_would_refuse_never_reaches_a_connection
+    fi
+else
+    echo "FAIL transport-becomes-answer: the substitution did not apply to shell/src/resolve.rs"
+    fail=1
+fi
+
+# a3 — the action header. A resolver that drops what the forwarder said it did cannot
+# tell a forwarded answer from a refused one, which is the field the panel reads.
+action_from='                proxy_action: resp.proxy_action().map(str::to_string),'
+action_to='                proxy_action: None,'
+if restore_pristine && apply_mutant resolve.rs "$action_from" "$action_to"; then
+    if run_suite proxy-action-lost; then
+        echo "FAIL proxy-action-lost: the suite is green with the forwarder's own action dropped"
+        tail -6 "$scratch/proxy-action-lost.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant proxy-action-lost 1 \
+            resolve::tests::a_name_answers_when_a_loopback_forwarder_is_listening
+    fi
+else
+    echo "FAIL proxy-action-lost: the substitution did not apply to shell/src/resolve.rs"
+    fail=1
+fi
+
 if [ "$fail" -eq 0 ]; then
-    echo "PASS shell mutants: the control passes $EXPECTED_TESTS tests and each mutant moves exactly the rows named"
+    echo "PASS shell mutants: the control passes $control_tests of $source_tests tests and each mutant moves exactly the rows named"
 else
     echo "FAIL shell mutants"
 fi

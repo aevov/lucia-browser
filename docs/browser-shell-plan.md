@@ -1,20 +1,20 @@
 # Browser shell plan: the host that paints the draw queue
 
-Written 2026-12-15 for task #13, and revised the same day after the owner's answer
-on persistence and again after the first increment landed. This document states what
+Written 2026-12-15 for task #13, and revised the same day after the owner's answer on
+persistence and twice more as increments landed. This document states what
 was in the tree, the route recommended and the measurement behind it, the split that
 keeps the heavy build off this machine, seven acceptance rows each of which fails
 when the code it grades is broken, and where user data is to live — section 6, which
 records what the aevovq3 account publishes today and why this increment does not
 depend on it.
 
-Status as of the second revision: `shell/`, package `browser-shell`, has landed, and
-rows a1, a2, a5 and a7 are graded against it by `cargo test -p browser-shell --locked`
-and `tools/shell-mutants.sh`, with the reads recorded in `WORKLOG.md` under
-"browser shell (task #13)". Rows a3, a4 and a6 are not implemented: the shell resolves
-no name yet, no COD key goes through a digest-pinned registry, and there is still no
-`src-tauri/` or `src/` in the tree. Section 1 below is the read taken before the shell
-landed, so its crate count is one short of the tree today.
+Status as of the third revision: `shell/`, package `browser-shell`, has landed, and
+rows a1, a2, a3, a5 and a7 are graded against it by `cargo test -p browser-shell
+--locked` and `tools/shell-mutants.sh`, with the reads recorded in `WORKLOG.md` under
+"browser shell (task #13)". Rows a4 and a6 are not implemented: no COD key goes
+through a digest-pinned registry, and there is still no `src-tauri/` or `src/` in the
+tree. Section 1 below is the read taken before the shell landed, so its crate count is
+one short of the tree today.
 
 ## 1. What is in the tree
 

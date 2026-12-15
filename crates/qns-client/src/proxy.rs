@@ -8,9 +8,9 @@
 //! gateway's path-prefixed form, and copies the gateway's answer back with its attestation headers.
 //! Two consequences for a caller:
 //!
-//! * the scheme has to be exactly `http`. A typed `httq://` or `httqs://` address is refused with
-//!   `proxy_scheme_unsupported`, so the shell rewrites the scheme before dialling and keeps the
-//!   scheme it was given for its own display;
+//! * the scheme has to be `http`, `httq` or `httqs`. Anything else — `https`, `ftp` — is refused
+//!   with `proxy_scheme_unsupported`, so the shell keeps the scheme it was given for its own
+//!   display and the request line goes out as `http` whatever was typed;
 //! * only a single-label registry name is forwarded. A host with two labels, another TLD, a
 //!   non-default port, or an IP address is refused, and the answer says `proxy_name_refused`.
 //!

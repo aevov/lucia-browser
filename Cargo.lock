@@ -70,6 +70,7 @@ name = "browser-shell"
 version = "0.1.0"
 dependencies = [
  "nara-engine",
+ "qns-client",
  "quantumfs",
  "serde",
  "serde_json",

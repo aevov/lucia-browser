@@ -2,12 +2,13 @@
 name = "browser-shell"
 version = "0.1.0"
 edition = "2021"
-description = "The Lucia browser shell: a session over the Nara draw queue, and the card layout it paints."
+description = "The Lucia browser shell: a session over the Nara draw queue, the card layout it paints, and the .q forwarder path."
 license = "MIT"
 repository = "https://github.com/aevov/lucia-browser"
 
 [dependencies]
 nara-engine = { path = "../crates/nara-engine" }
+qns-client = { path = "../crates/qns-client" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.35", features = ["sync"] }

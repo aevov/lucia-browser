@@ -257,6 +257,33 @@ transport finding §6.1's third consequence records. The one cell that fails is
 dated 2026-12-03 and that header arrived in the mesh's `qns_records.rs` on
 2026-12-04, so the deployment is older than the contract it is graded against.
 
+### 6.3 The shell's route to a name
+
+`shell/src/resolve.rs` is the code path that uses the forwarder, and it adds one rule
+the crate does not carry: an outcome is either an answer or a transport finding, and
+the two never mix. `Outcome::Answered` carries the bytes, the status, what the
+forwarder said it did, and `qns-client`'s own grade of those bytes.
+`Outcome::Transport` carries the finding's name and no grade, because there were no
+bytes to grade. `Outcome::trust_state` returns `None` for a transport finding, so a
+panel cannot print a trust state for a name the mesh never answered. A resolver
+starts with `Trust::empty()`, which is §6.1's second consequence: the best grade
+available is `digest`.
+
+Five rows grade this against a listener on an ephemeral loopback port, and every
+expected value in them is read from `qns-client` rather than written in the shell:
+the digest header name and the action header name, the state names `digest` and
+`mismatch`, the three finding names `proxy_upstream_unreachable`,
+`proxy_scheme_unsupported` and `proxy_name_refused`, and the absolute-form request
+line the forwarder requires. One of those rows counts the connections the listener
+accepted, so a refused address is shown to cost no connection rather than inferred
+from a missing response. `tools/shell-mutants.sh` breaks the rule twice — grading an
+empty response as though a forwarder had answered it, and dropping the action header
+— and requires the rows named for each break to fail and no others.
+
+The resolver is not a method on `Session`: `Session` reads the draw queue through
+tokio locks while `Proxy::fetch` is blocking `std::net` I/O, so a command that needs
+both runs the fetch on a blocking thread.
+
 
 ---
 

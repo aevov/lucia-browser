@@ -96,12 +96,14 @@ jobs:
 
       # The acceptance rows in docs/browser-shell-plan.md section 5 grade refusals:
       # that the cursor advances, that a coordinate outside the canvas extent is
-      # refused rather than moved, that a round trip keeps every field. A test that
-      # only ever passes proves nothing about a refusal, so this runs each rule broken
-      # in a scratch copy of the workspace and requires the rows named for it to fail
-      # and no others. The script builds into its own target directory, which is why
-      # no CARGO_TARGET_DIR is set here.
-      - name: three mutants each move the rows named for them
+      # refused rather than moved, that a request which reached no forwarder reports
+      # a transport finding and no trust state, that a round trip keeps every field.
+      # A test that only ever passes proves nothing about a refusal, so this runs each
+      # rule broken in a scratch copy of the workspace and requires the rows named for
+      # it to fail and no others. The script derives the number of tests its control
+      # must pass from the sources, and builds into its own target directory, which is
+      # why no CARGO_TARGET_DIR is set here.
+      - name: every mutant moves exactly the rows named for it
         run: sh tools/shell-mutants.sh
 
   licensing:
