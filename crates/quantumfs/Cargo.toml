@@ -14,7 +14,7 @@ anyhow = "1.0"
 log = "0.4"
 blake3 = "1.5"
 lz4 = "1.24"
-bincode = "1.3"
+bincode = "3.0"
 hex = "0.4"
 io-uring-layer = { path = "../io-uring-layer" }
 
