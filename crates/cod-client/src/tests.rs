@@ -61,9 +61,8 @@ fn rows_json() -> String {
         .join(",")
 }
 
-/// A registry document in the canonical `conductor-mesh/cod-registry.json`
-/// shape. `ring` and `codEntry` are present so the parser's optional fields are
-/// exercised on every path.
+/// A registry document in the canonical mesh registry shape. `ring` and `codEntry` are present so
+/// the parser's optional fields are exercised on every path.
 fn registry_json(conductors: &str, degraded: &str) -> String {
     format!(
         r#"{{

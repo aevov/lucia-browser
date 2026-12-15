@@ -48,9 +48,17 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
 5.  If you touched `shell/src/wire.rs`, `src/render/cards.js`, `src-tauri/src/main.rs` or `src/index.html`, run `npm run test:render`. It emits the payload through `shell/examples/draw_json.rs`, grades the renderer against it on eight rows, then breaks the renderer four times and one serialised name once, and names the rows each break must move.
 6.  If you touched `src-tauri/tauri.conf.json`, a file under `src-tauri/capabilities/`, a front-end stylesheet or `src/`'s HTML, `src-tauri/Cargo.toml` or the `bundle` job of `.github/workflows/ci.yml`, run `npm run test:bundle`. It grades eleven rows the bundler, the page and the shipped binary depend on, and the runner is the only other place that reads them: that the config parses, the bundle target, the category against Tauri's documented list, the deb's webkit dependency, the icon list, `build.frontendDist`, the content security policy, whether the page needs an inline style that policy would drop, whether the bundle manifest's own `[profile.release]` strips the symbol table, whether the bundle job passes `--remap-path-prefix`, and whether each capability names a window that exists. Its self-test then applies twelve breaks to copies under a scratch directory and requires the row named for each to report it. Run 49632280172 is why this step exists: it compiled the binary and then stopped at a category value nothing in the tree had read.
 7.  If you changed a version declaration, run `npm run test:version`. Ten places carry the release number and it must be one number; `src-tauri/tauri.conf.json` must carry none. `docs/release-checklist.md` step 3 is the procedure, including the `lucia-browser` entry in `src-tauri/Cargo.lock`, which `cargo build --locked` in the bundle job refuses to disagree with.
-8.  Update documentation if you change behavior.
-9.  Open a Pull Request against the `main` branch.
-10.  A maintainer from **WPWakanda LLC** will review your code.
+8.  If you added a path, a host name or a registry file name to any tracked file, run
+    `npm run test:names`. It needs the register at `../Luci/tools/redaction-names.txt`, which is a
+    file of the private checkout, so it runs on a machine holding both repositories and
+    `npm run check` does not include it. `docs/release-checklist.md` step 2 states the reason. Four
+    rows: the register is reachable, no shipped source carries an absolute user-home path, no entry
+    of the register appears in a tracked path, and this repository holds no copy of the register.
+    Its self-test then applies four breaks to a scratch repository and requires each to report the
+    row named for it and no other.
+9.  Update documentation if you change behavior.
+10.  Open a Pull Request against the `main` branch.
+11.  A maintainer from **WPWakanda LLC** will review your code.
 
 ## 🐛 Reporting Issues
 Please use the GitHub Issue Tracker to report bugs or request features. Be as specific as possible!

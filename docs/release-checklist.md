@@ -46,6 +46,24 @@ feature entries, the engine tests, the renderer rows and their breaks, and the l
 boundary and its mutants. The last two are the slowest; the version and bundle-config gates
 run first so a configuration mistake is printed before anything compiles.
 
+Then the confidential-name boundary, which is not in that chain:
+
+```bash
+npm run test:names
+```
+
+`tools/check-no-operator-name.sh` grades four rows: the register of names is reachable, no shipped
+source carries an absolute user-home path, no entry of that register appears in a tracked path, and
+this repository holds no copy of the register. It reads the list from `../Luci/tools/redaction-names.txt`,
+a file of the private checkout, and the runner has no such directory, so the row named
+`name-list-is-reachable` would fail on every CI run and publishing the list into the runner's
+environment is the disclosure the gate exists to catch. That is why it is a step here rather than a
+line of `check`. Giving CI the same read needs a second repository's access token in this one's
+secrets, which is the owner's decision and is not assumed by this document.
+
+The rows take tracked files in the working tree rather than the last commit, so the pre-flight
+status read above is what makes this step's result a statement about the commit about to be made.
+
 The bundle itself is not built here. That is the owner's standing instruction to keep builds off
 this host, not a missing dependency: `pkg-config --modversion webkit2gtk-4.1` reads 2.52.6 on this
 machine and `/usr/include/webkitgtk-4.1/webkit2/webkit2.h` is present, so a local compile would

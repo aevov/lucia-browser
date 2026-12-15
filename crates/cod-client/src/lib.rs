@@ -16,8 +16,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-/// The coordinate this crate implements, matching `cod-registry.json`
-/// `coordinate`.
+/// The coordinate this crate implements, matching the mesh registry document's
+/// `coordinate` field.
 pub const COORDINATE: &str = "rendezvous-hrw-fnv1a-fmix32-utf8-u32-weighted";
 
 /// The registry document version this crate parses.
