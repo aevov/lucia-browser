@@ -118,6 +118,61 @@ move, so a green run means the read is sensitive and not merely unreached. It
 imports a file from the private checkout, so it runs on a maintainer host; CI
 grades the Rust side alone.
 
+## 6. QNS: name records and the local forwarder
+
+`crates/qns-client` reads `.q` records. A record is a fixed header followed by
+variable bodies whose lengths the header states, and the two published versions
+differ by one field: `qns_record_v2` carries a 32-byte post-quantum binding
+commitment after `sig_len`, which moves every body 32 bytes later. The version
+byte decides which table reads the bytes, so the tables are data
+(`crates/qns-client/src/layout.rs`) rather than positions repeated at each read,
+and a record written for a layout this crate does not carry is refused instead of
+read at the wrong offsets. `header_len`, `max_bytes` and the signed-span ceiling
+are sums over the field table, not numbers written beside it.
+
+The signature is BIP-340 Schnorr over secp256k1, taken over the header plus every
+body except the signature, hashed with the record's own tag. A verification
+answers with the rule it hit — `signature_not_64_bytes`, `x_mismatch`, `odd_y`,
+`point_at_infinity` and the rest — because the page has to distinguish a signature
+some other pinned key really made from bytes no key made at all.
+
+### 6.1 Who holds the key
+
+Lucia holds no signing key, by the owner's ruling of 2026-12-14. The operator's
+node holds the private half and publishes records; the browser verifies them
+against a public key it pins. The consequences are both accepted:
+
+1. A `.q` name resolves only where the node's local forwarder is running, because
+   the browser does not ask the mesh directly. The forwarder answers on
+   `127.0.0.1:47833` and the gateway behind it on `127.0.0.1:47832`.
+2. With no pinned key the best grade available is `digest`: the bytes match what
+   one gateway said it would serve, and nothing more. That is a state the page
+   reports, not a fallback that reads as trust.
+
+### 6.2 Checking this codec against the mesh's
+
+`tools/qns-parity-local.sh` runs `crates/qns-client/examples/record-probe.rs` over
+the record fixtures under `specs/qns/` in the private checkout and diffs its lines
+against the expectations `tools/qschema.mjs` and `tools/qns-sign.mjs` recorded per
+fixture: the layout sizes, the codec's `OK`/`ERR` line for 36 mutants, the signed
+span, the tagged digest, and the BIP-340 verdict under each fixture key. It then
+rebuilds the crate eight times with one rule broken each time (`tools/qns-mutate.mjs`)
+and requires each break to move rows — a mutant that leaves parity green is a rule
+the instrument cannot see. Measured on this host: 87 rows agree, and the eight
+breaks move 2, 2, 4, 4, 4, 17, 19 and 55 rows. Both scripts read the private
+checkout, so neither runs in CI.
+
+`tools/qns-live-read.sh` needs no checkout. It reads the running node's
+`GET /qns/records` advertisement and checks every published record against the
+ceilings this crate derives, then asks the forwarder for a name in both request
+shapes. Measured on this host: 28 records, all inside the v1 ceilings, each with
+exactly the signature width between its span and its total length; an origin-form
+request refused with `proxy_not_absolute_form`; a published name forwarded with
+status 200. The one cell that fails is `cache-control: no-store` on the
+advertisement — the node binary on this host is dated 2026-12-03 and that header
+arrived in the mesh's `qns_records.rs` on 2026-12-04, so the deployment is older
+than the contract it is graded against.
+
 ---
 
 **See Also**: [ARCHITECTURE.md](ARCHITECTURE.md) for engine details.

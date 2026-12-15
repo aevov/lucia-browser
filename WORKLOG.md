@@ -22,6 +22,8 @@ code does not support belong here rather than in the README.
 | --- | --- | --- |
 | #8 `qns-client` crate | New GPL crate at `crates/qns-client`: `layout.rs` carries the v1 and v2 field tables as data, with `header_len`, `max_bytes` and `signed_max` summed from the table by `derive`; `codec.rs` decodes either layout and picks it from the version byte (`decode_any`); `field.rs`/`curve.rs` are secp256k1 over the p = 2^256 − 2^32 − 977 fold, with Jacobian doubling at `8C` and an addition law whose `z3` is `z1·z2·H`; `schnorr.rs` exposes BIP-340 verification only — the crate holds no signing key, the owner ruling of 2026-12-14 below; `trust.rs` grades a fetched page through the 18 states in the reference verifier's order; `proxy.rs` builds the absolute-form request the `127.0.0.1:47833` forwarder takes and reads its answer with a 32 MiB bound. Two defects found while grading this crate against `qns-native`: `codec::check_match` compared the length field's ceiling instead of its own value, which refused every `ipv4` and `cip` record, and `curve::add` returned `2·z1·z2·H` for a span written for `z1·z2·H`, which scaled every multiplied point by 1/4 in x and 1/8 in y | `cargo test -p qns-client --locked`: 38 passed, 0 failed, plus 1 doctest; `bip340_vector_0_verifies_and_the_signer_reproduces_it` reproduces BIP-340 vector 0 byte for byte; `derived_sizes_reproduce_the_schemas_numbers` asserts (17, 4240, 144) and (49, 4272, 176) and that each body ceiling restates its length field's `max`; `each_mutant_trips_the_rule_it_was_cut_for` runs 17 header/body edits over both layouts and compares the printed `ERR` line; restoring the old `z3` line turns 12 of the 38 rows red, read from `/mnt/cr8os-data/target/lucia-qns-mutant` and reverted by `sha256sum -c` |
 | #2 follow-up | `package.json` gained `test:qns` and the `check` script now runs it; `crates/qns-client` added to the workspace members | `cargo fmt --all --check` rc 0; `cargo clippy --workspace --all-targets --locked -- -D warnings` rc 0; `cargo test --workspace --locked` 109 passed, 0 failed (acl-interpreter 14, cod-client 25, io-uring-layer 4, nara-engine 20, qns-client 38, quantumfs 7, 1 doctest); `sh tools/check-licensing.sh` PASS over 6 crates; `sh tools/check-licensing-mutants.sh` 7 of 7 rows fire |
+| #10 QNS parity instrument | `crates/qns-client/examples/record-probe.rs` prints one tab-separated line per command (`layout`, `decode <path> [table]`, `span`, `verify <path> <pubkey-hex>`) and decides nothing itself; `tools/qns-parity.mjs` supplies the expectations from `specs/qns/fixtures*/manifest.json` and derives the signed-span ceiling from the schema field table rather than reading a recorded number; `tools/qns-mutate.mjs` holds the eight Rust-side rule breaks; `tools/qns-parity-local.sh` builds the probe, runs the control, then copies the crate to scratch and rebuilds it per mutant; `tools/qns-live-read.sh` reads the running node. `decode` takes a table argument because `decode_any` reports the first candidate's rule for bytes no layout accepts, so a v2 mutant prints a v1 rule; the table selection the argument skips is still graded by every `span` row, which goes through `decode_any` and prints the layout name. | `sh tools/qns-parity-local.sh` (TMPDIR on `/dev/sda1`): PASS, control 87 of 87 rows agree, and the eight mutants move 4, 4, 17, 4, 19, 55, 2 and 2 rows, each with the same 87-row set graded; `sh tools/qns-live-read.sh`: 9 of 10 cells pass, 28 published records inside the v1 ceilings (span 144, total 4240) with `bytes − span = 64` on every one, `proxy_not_absolute_form` on origin-form, status 200 with `x-cr8-proxy: forwarded` and `x-cr8-site` on a published name. The failing cell is `cache-control: no-store` on `/qns/records`: the node binary here is `/home/baba/.local/bin/cr8-client` dated 2026-12-03 and that header entered `cr8-client-rs/src/qns_records.rs` in `fbc6f4f8` on 2026-12-04, so the deployment predates the contract. |
+| #11 QNS documentation | `PROTOCOLS.md` gained §6 (record layout as table data, the BIP-340 rule names, §6.1 the no-signing-key ruling with both consequences, §6.2 the two instruments and their reads); `README.md` maintainer-only check section names both scripts; `CONTRIBUTING.md` step 3 asks for them on a QNS change and lists `test:qns`; this worklog's item 7 now states what is left on the QNS path | `grep -c` finds §6 and both subsections in `PROTOCOLS.md`; every new table row carries 4 pipes (3 cells); `sh tools/check-licensing.sh` PASS after the prose change; the commands in §6.2 are the ones this run executed, with the row counts quoted from its own output |
 
 ## Licensing and gate work in the same pass
 
@@ -73,11 +75,16 @@ Recorded here so the README and ARCHITECTURE can stay shorter than the truth.
    private checkout through `CR8OS_PATH` and therefore runs on a maintainer host,
    not in CI.
 7. Blocked on the owner: publishing `qns-native` and the `specs/qns` record
-   schemas. The two layouts now exist as a table in
-   `crates/qns-client/src/layout.rs`, but the schema files are not in this
-   repository, so nothing in CI compares the table against them. That comparison,
-   and the first run of `qns-client`'s proxy path against a live forwarder on
-   `127.0.0.1:47833`, are the remaining QNS work.
+   schemas. The two layouts exist as a table in
+   `crates/qns-client/src/layout.rs`, and `tools/qns-parity-local.sh` compares
+   that table against the schema-generated fixture expectations, but it reads
+   `specs/qns/` from the private checkout, so the comparison runs on a maintainer
+   host and nothing in CI grades the table against a published schema. The first
+   live proxied read is done (`tools/qns-live-read.sh`, rows below). What remains
+   on the QNS path is the query frame: `qns-client` has no encoder for the
+   `CT_QUERY` frame `POST /qns/query` takes, so a signed resolution today goes
+   through the forwarder's HTTP path rather than a record the browser asked for by
+   name.
 
 ## Storage discipline
 

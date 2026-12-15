@@ -34,11 +34,12 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
     ```bash
     npm run check     # fmt, clippy -D warnings, the feature matrix, the licensing gate
     ```
-    Narrower: `npm test`, `npm run test:cod`, `npm run test:engine`, `npm run test:licensing`.
+    Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:licensing`.
 2.  If you touched the COD coordinate, run `sh tools/parity-local.sh` against a cr8OS checkout and include its rows. `cod-client` must agree with the mesh module, and each mutant row must still move.
-3.  Update documentation if you change behavior.
-4.  Open a Pull Request against the `main` branch.
-5.  A maintainer from **WPWakanda LLC** will review your code.
+3.  If you touched the QNS record layer, run `sh tools/qns-parity-local.sh` (same requirement, on the record fixtures) and, when a node is running locally, `sh tools/qns-live-read.sh`. Both are maintainer-host reads: the first needs `specs/qns/`, the second needs `127.0.0.1:47832`.
+4.  Update documentation if you change behavior.
+5.  Open a Pull Request against the `main` branch.
+6.  A maintainer from **WPWakanda LLC** will review your code.
 
 ## 🐛 Reporting Issues
 Please use the GitHub Issue Tracker to report bugs or request features. Be as specific as possible!
