@@ -46,8 +46,12 @@ feature entries, the engine tests, the renderer rows and their breaks, and the l
 boundary and its mutants. The last two are the slowest; the version and bundle-config gates
 run first so a configuration mistake is printed before anything compiles.
 
-The bundle itself is not built here. It needs the webkit development headers, and the only
-place that cost is paid is the runner. This is recorded in `docs/browser-shell-plan.md`
+The bundle itself is not built here. That is the owner's standing instruction to keep builds off
+this host, not a missing dependency: `pkg-config --modversion webkit2gtk-4.1` reads 2.52.6 on this
+machine and `/usr/include/webkitgtk-4.1/webkit2/webkit2.h` is present, so a local compile would
+run. It is not run, because a release compile of the Tauri graph writes gigabytes into a target
+directory and several agents share this filesystem. The runner pays that cost once per release.
+This is recorded in `docs/browser-shell-plan.md`
 section 3 and in the storage rows of `WORKLOG.md`.
 
 ## 3. Set the release number in the declarations

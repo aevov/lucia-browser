@@ -182,6 +182,13 @@ jobs:
   bundle:
     name: tauri bundle (deb)
     runs-on: ubuntu-latest
+    # Run 49638124907's artifact answered `strings -n 8 | grep -c /home/runner` with 264: a panic
+    # location written into the binary names the directory it was compiled in. `strip = true` in
+    # src-tauri/Cargo.toml removes the symbol table; these remaps replace the checkout path and
+    # the cargo registry path in the strings that remain. Job level, so the `cargo build` step and
+    # the `tauri build` step that relinks see the same flags.
+    env:
+      RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build/lucia --remap-path-prefix=/home/runner/.cargo=/cargo
     steps:
       - uses: actions/checkout@v4
 
@@ -232,6 +239,24 @@ jobs:
 
       - name: bundle the deb
         run: cd src-tauri && npx --yes @tauri-apps/cli@2 build --bundles deb --ci
+
+      # What the two settings above are for, read off the artifact rather than asserted: an
+      # unstripped, unremapped binary answered 29,132 symbols and 264 build-machine path strings in
+      # run 49638124907. This step prints the same two counts for this build so the claim in
+      # src-tauri/Cargo.toml is graded by the file it produces. It reports and does not gate: the
+      # gate is `node tools/check-bundle-config.mjs`, and a threshold on a number produced by
+      # dependencies this repository does not own would fail for reasons nobody can read here.
+      - name: report what the binary discloses
+        run: |
+          bin=src-tauri/target/release/lucia-browser
+          {
+            echo "### What the bundle binary discloses"
+            echo '```'
+            printf 'defined symbols\t%s\n' "$(nm --defined-only "$bin" 2>/dev/null | wc -l)"
+            printf 'build-machine path strings\t%s\n' "$(strings -n 8 "$bin" | grep -c '^/home/runner' || true)"
+            printf 'bytes\t%s\n' "$(stat -c %s "$bin")"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The a6 claim is that a bundle exists, so the run publishes what it made: the file, its
       # byte count and its digest, from the build that just finished.

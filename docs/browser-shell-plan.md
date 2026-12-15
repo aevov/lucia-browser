@@ -22,8 +22,9 @@ WORKLOG names the run it was read from. That job has now been read once. Run 496
 reported `compile the bundle binary` success and `bundle the deb` failure, the second ending
 with `failed to build bundler settings: invalid category` because `bundle.category` named
 `Network`, a value Tauri does not document. The field is corrected to a documented kind and
-`node tools/check-bundle-config.mjs` grades nine rows over that config, the capability file, the
-icons and `src/` on this machine, before a runner spends minutes compiling to discover the same
+`node tools/check-bundle-config.mjs` grades eleven rows over that config, the capability file, the
+icons, `src/`, the bundle manifest's release profile and the bundle job's compiler flags on this
+machine, before a runner spends minutes compiling to discover the same
 class of mistake. Run 49638124907 carried the fix and produced `Lucia_0.1.0_amd64.deb`,
 3,313,794 bytes, sha256 `500d6074a4d3799e8d0ba92ed0524875fb639046b5a6d9223e86b0b9c658023c`; the
 read of that run is in `WORKLOG.md`. Section 1
@@ -185,8 +186,11 @@ them has a mutant in `tools/shell-mutants.sh` that names the rows it must move. 
 read apart from each other: `tools/shell-render-local.sh` grades the renderer against the
 payload `shell/examples/draw_json.rs` emits, and the `bundle` job of
 `.github/workflows/ci.yml` grades the compile. The first runs on this machine; the second
-does not, because it is the one build in this repository that needs webkit development
-headers. The config that job reads is graded here by `tools/check-bundle-config.mjs`, added
+does not, and the reason is the owner's standing instruction to keep builds off this host,
+not a missing dependency: `pkg-config --modversion webkit2gtk-4.1` reads 2.52.6 here and
+`/usr/include/webkitgtk-4.1/webkit2/webkit2.h` is present, so a local compile is possible and
+is the one this repository declines to run. The config that job reads is graded here by
+`tools/check-bundle-config.mjs`, added
 after run 49632280172 reached its bundling step and stopped there.
 
 ## 6. Where user data lives

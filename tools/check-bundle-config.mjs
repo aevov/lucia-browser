@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //
 // What the bundle job reads before it compiles: src-tauri/tauri.conf.json, the capability
-// files beside it, and the front-end directory the config names.
+// files beside it, the front-end directory the config names, the manifest whose release profile
+// links the binary, and the workflow whose bundle job sets the compiler flags.
 //
 //   node tools/check-bundle-config.mjs               grade this checkout
 //   node tools/check-bundle-config.mjs self-test      grade this script
@@ -24,10 +25,10 @@
 // same document at definitions.BundleConfig.properties.targets.description.
 //
 // self-test copies the files these rows read into a scratch directory and applies one break at a
-// time, requiring exactly the row named for that break to report it. Nine breaks: seven edit the
-// copied config, one edits the front-end source, one edits the capability. No break removes an
-// input another row reads, so a case that trips two rows is a defect in these rows and fails the
-// run.
+// time, requiring exactly the row named for that break to report it. Twelve breaks: seven edit the
+// copied config, one edits the front-end source, one edits the capability, two edit the bundle
+// manifest and one edits the workflow. No break removes an input another row reads, so a case that
+// trips two rows is a defect in these rows and fails the run.
 //
 // Nothing here compiles and no network access is needed. The scratch directory is under TMPDIR.
 
@@ -66,6 +67,44 @@ const WEBKIT_RUNTIME = "libwebkit2gtk-4.1-0";
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
+}
+
+// profileRelease returns the key/value pairs written under [profile.release], or null when the
+// manifest declares no such table. A line reader rather than a TOML parser because the tree carries
+// no TOML dependency and Cargo's own rule is what this row is about: a profile is read from the
+// workspace root of the package being built.
+function profileRelease(text) {
+  const reads = {};
+  let inside = false;
+  let seen = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("[")) {
+      inside = line.replace(/[[\]]/g, "").trim() === "profile.release";
+      if (inside) seen = true;
+      continue;
+    }
+    if (!inside || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    reads[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+  }
+  return seen ? reads : null;
+}
+
+// jobBlock returns the text of one job from a GitHub Actions workflow, from its two-space key to
+// the next key at that indentation, or null when the job is not there.
+function jobBlock(text, jobId) {
+  const lines = text.split(/\r?\n/);
+  let start = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (start === -1) {
+      if (lines[i].trimEnd() === `  ${jobId}:`) start = i;
+      continue;
+    }
+    if (/^ {2}[A-Za-z0-9_-]+:\s*$/.test(lines[i])) return lines.slice(start, i).join("\n");
+  }
+  return start === -1 ? null : lines.slice(start).join("\n");
 }
 
 // grade ROOT out prints one line per row into `out` and returns the names that failed.
@@ -189,6 +228,43 @@ function grade(root, out) {
     unpainted.length > 0 ? `style-src 'self' would drop what these carry: ${unpainted.join("; ")}` : "",
   );
 
+  // The two rows below grade how the shipped binary is linked rather than what the bundler packs.
+  // They are here because the bundle is its own Cargo workspace: the [profile.release] table in the
+  // repository's root Cargo.toml is not read by this build, so nothing else in the tree states
+  // whether the artifact keeps its symbol table.
+  const manifestPath = join(root, "src-tauri/Cargo.toml");
+  if (!existsSync(manifestPath)) {
+    emit("bundle-binary-is-stripped", `no ${manifestPath}`);
+  } else {
+    const profile = profileRelease(readFileSync(manifestPath, "utf8"));
+    emit(
+      "bundle-binary-is-stripped",
+      profile === null
+        ? "src-tauri/Cargo.toml declares no [profile.release] table, so the bundle links with the default profile and the shipped binary keeps its symbol table"
+        : profile.strip !== "true"
+          ? `[profile.release] strip reads ${JSON.stringify(profile.strip)}: an unstripped binary publishes every internal function name of the engine it links`
+          : "",
+    );
+  }
+
+  const workflowPath = join(root, ".github/workflows/ci.yml");
+  if (!existsSync(workflowPath)) {
+    emit("bundle-build-remaps-build-paths", `no ${workflowPath}`);
+  } else {
+    const block = jobBlock(readFileSync(workflowPath, "utf8"), "bundle");
+    const flags = block === null ? null : (block.match(/^\s*RUSTFLAGS:\s*(.*)$/m) ?? [null, ""])[1];
+    emit(
+      "bundle-build-remaps-build-paths",
+      block === null
+        ? "the workflow names no bundle job, so nothing builds the deb"
+        : flags === null || flags === ""
+          ? "the bundle job sets no RUSTFLAGS, so a panic location compiled on the build machine stays in the binary as an absolute path"
+          : !flags.includes("--remap-path-prefix")
+            ? `the bundle job's RUSTFLAGS read ${flags.trim()} and carry no --remap-path-prefix`
+            : "",
+    );
+  }
+
   const capDir = join(root, "src-tauri/capabilities");
   const windowLabels = (conf.app?.windows ?? []).map((w) => w.label ?? "main");
   if (!existsSync(capDir) || !statSync(capDir).isDirectory()) {
@@ -225,7 +301,7 @@ for (const line of out) console.log(line);
 
 if (mode === "check") {
   if (failed.length === 0) {
-    console.log(`PASS bundle config: ${out.filter((l) => l.startsWith("ok   ")).length} rows over src-tauri and src`);
+    console.log(`PASS bundle config: ${out.filter((l) => l.startsWith("ok   ")).length} rows over src-tauri, src and the bundle job`);
     process.exit(0);
   }
   console.log(`FAIL bundle config: ${failed.length} row(s): ${failed.join(", ")}`);
@@ -298,12 +374,33 @@ const CASES = [
       cap.windows = ["secondary"];
     },
   },
+  {
+    name: "profile-without-strip",
+    row: "bundle-binary-is-stripped",
+    file: "src-tauri/Cargo.toml",
+    text: (t) => t.replace(/^strip = true\n/mu, ""),
+  },
+  {
+    name: "release-profile-absent",
+    row: "bundle-binary-is-stripped",
+    file: "src-tauri/Cargo.toml",
+    text: (t) => t.replace("[profile.release]", "[profile.dev]"),
+  },
+  {
+    name: "bundle-job-sets-no-remap",
+    row: "bundle-build-remaps-build-paths",
+    file: ".github/workflows/ci.yml",
+    text: (t) => t.replace(/--remap-path-prefix=\S+/gu, "-C opt-level=3"),
+  },
 ];
 
 function buildScratch(work) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(join(work, "src-tauri"), { recursive: true });
+  mkdirSync(join(work, ".github/workflows"), { recursive: true });
   cpSync(join(repoRoot, "src-tauri/tauri.conf.json"), join(work, "src-tauri/tauri.conf.json"), { force: true });
+  cpSync(join(repoRoot, "src-tauri/Cargo.toml"), join(work, "src-tauri/Cargo.toml"), { force: true });
+  cpSync(join(repoRoot, ".github/workflows/ci.yml"), join(work, ".github/workflows/ci.yml"), { force: true });
   cpSync(join(repoRoot, "src-tauri/capabilities"), join(work, "src-tauri/capabilities"), { recursive: true, force: true });
   cpSync(join(repoRoot, "src-tauri/icons"), join(work, "src-tauri/icons"), { recursive: true, force: true });
   cpSync(join(repoRoot, "src"), join(work, "src"), { recursive: true, force: true });

@@ -107,6 +107,7 @@ each one is run on every push by `.github/workflows/ci.yml`.
 | --- | --- | --- |
 | The shell library reaches no webview, so no windowing dependency is in its graph | `cargo tree -p browser-shell --locked` | a `tauri`, `wry` or `webkit` entry appears |
 | The bundle config is what the bundler accepts, before anything compiles | `node tools/check-bundle-config.mjs` | a documented field takes an undocumented value, the CSP names a remote origin, or the front-end needs an inline style the policy would drop |
+| The shipped binary publishes neither an internal symbol nor the tree it was built in | `node tools/check-bundle-config.mjs` | `src-tauri/Cargo.toml` loses `strip = true` from its own `[profile.release]` table, or the `bundle` job stops passing `--remap-path-prefix` |
 | One release version | `sh tools/check-version.sh` | two declarations disagree, or `src-tauri/tauri.conf.json` grows a version field that would label the artifact instead of the manifest |
 | The license boundary | `sh tools/check-licensing.sh` | a crate under `crates/` stops naming GPL-3.0-only, or a manifest outside it claims GPL |
 | The shell refuses what it is written to refuse | `sh tools/shell-mutants.sh` | a rule about a refusal stops being visible to the acceptance rows |
@@ -115,6 +116,15 @@ each one is run on every push by `.github/workflows/ci.yml`.
 The two gates that end with `self-test` grade themselves the same way: they copy their inputs
 to a scratch directory, break one rule there, and require exactly the row that names that rule
 to report it.
+
+The row about the binary is graded twice, once as a setting and once as a number. The gate reads
+that `src-tauri/Cargo.toml` declares `strip = true` and that the bundle job sets
+`--remap-path-prefix`; the `report what the binary discloses` step of the same job then prints
+`nm --defined-only | wc -l` and `strings -n 8 | grep -c '^/home/runner'` for the artifact that run
+built. Run 49638124907 predates both settings and answered 29,132 and 264. A build is reproducible
+in what it discloses only as far as this repository's own sources reach: a dependency that embeds
+an absolute path through a macro no remap covers would still appear, which is why the step prints
+counts rather than asserting zero.
 
 ## Scope
 

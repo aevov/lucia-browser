@@ -16,6 +16,14 @@ repository = "https://github.com/aevov/lucia-browser"
 # the webkit development headers are installed. Acceptance row a5 in
 # docs/browser-shell-plan.md is what keeps that split from collapsing inwards.
 
+# The root `Cargo.toml` also declares a release profile, and it is not read here: profiles come
+# from the workspace root of the package being built, and line 1 makes this directory its own
+# workspace. What is written below is what `cargo build --release` applies to the shipped binary.
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

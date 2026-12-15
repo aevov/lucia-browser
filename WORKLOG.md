@@ -245,3 +245,34 @@ its `dpkg-deb -x` extraction, 15,674,455 bytes in total under
 `/mnt/cr8os-data/tmp/lucia-deb-f3ed72d`. After that write the device read 2,745,229,312 B free
 and `/` read 319,652,913,152 B, both from the same command as the claim. Nothing was added to the
 checkout, which still holds no `target/`.
+
+## 2026-12-15 — the release profile that reaches the shipped binary (task #21)
+
+The deb section above records 29,132 symbol entries and 261 lines beginning with a runner build
+path. Those numbers are the subject of this section, and the cause was not an omitted setting: the
+repository's root `Cargo.toml` does declare `[profile.release]` with `lto = "thin"` and
+`codegen-units = 1`, and none of it applies to the bundle, because `src-tauri/Cargo.toml` begins
+with `[workspace]` and a Cargo profile is read from the workspace root of the package being built.
+The bundle therefore linked with the default release profile, which keeps the symbol table.
+
+| Read | Result |
+| --- | --- |
+| `nm --defined-only` and `readelf -S \| grep '\.symtab'` over `/mnt/cr8os-data/tmp/lucia-deb-f3ed72d/x/usr/bin/lucia-browser` | 28,589 defined symbols of 29,132 entries, and one `.symtab` section present. 261 `strings -n 8` lines begin `/home/runner` and 264 contain it; the three-line difference is entries with a prefix before the path |
+| `rustc -O -C codegen-units=1 -C lto=thin probe.rs`, then the same with `-C strip=symbols --remap-path-prefix <dir>=/build` | the mechanism, measured without building Tauri: 2,172,072 bytes / 776 defined symbols / 2 lines naming the source directory became 332,768 bytes / 0 symbols / 0 such lines, and the embedded location reads `/build/probe.rs`. Probe and its binaries are 5,009,807 bytes under `/mnt/cr8os-data/tmp/lucia-profile-probe-2026-12-15T2032Z` |
+| `src-tauri/Cargo.toml` | a `[profile.release]` table added to the bundle's own manifest: `strip = true`, `lto = "thin"`, `codegen-units = 1`. A comment names the workspace boundary, because the root manifest's identical table is what a reader expects to govern this build and does not |
+| `.github/workflows/ci.yml`, `bundle` job | job-level `RUSTFLAGS` with `--remap-path-prefix` for `${{ github.workspace }}` and for the cargo registry, so the `cargo build --release --locked` step and the `tauri build` step that relinks see the same flags |
+| `.github/workflows/ci.yml`, new step `report what the binary discloses` | prints `nm --defined-only | wc -l`, `strings -n 8 | grep -c '^/home/runner'` and the byte count of the binary into the job summary. It reports and does not gate: the gate is the config check, and a threshold on a number dependencies contribute would fail for a reason nobody can read in the log |
+| `node tools/check-bundle-config.mjs` | 11 rows, all `ok`, now covering `src-tauri/Cargo.toml` and the workflow beside the config, capability, icons and `src/`. Two new rows: `bundle-binary-is-stripped` and `bundle-build-remaps-build-paths` |
+| `node tools/check-bundle-config.mjs self-test` | `PASS bundle config self-test: 12 breaks each tripped the row named for them and no other`. The three added breaks delete the `strip = true` line, rename the table to `[profile.dev]`, and replace each `--remap-path-prefix` value with an unrelated flag |
+
+Two published sentences were wrong and are corrected here rather than left standing.
+`docs/release-checklist.md` step 2 and `docs/browser-shell-plan.md` section 3 both said the bundle
+is not built locally because it needs webkit development headers this host lacks. Measured:
+`pkg-config --modversion webkit2gtk-4.1` reads 2.52.6 and
+`/usr/include/webkitgtk-4.1/webkit2/webkit2.h` exists. A local compile is possible. It is still not
+run, for the owner's standing reason — keep large builds off this host — and both documents now
+state that reason instead of a missing dependency. `SECURITY.md` gains the graded row for the
+profile and the paragraph that separates the setting it grades from the count the run prints.
+
+Open: the two counts for a build made under these settings. They belong to the next run and the
+next filing, not to the commit that adds them.
