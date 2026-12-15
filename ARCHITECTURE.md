@@ -26,7 +26,7 @@ For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
 - Tabs are "unpinned" and become **WebsiteCards** in a 3D grid.
 - Users can cluster related cards together, forming "Neural Links" that synchronize state between disparate domains.
-- The canvas is backed by **QuantumFS**, the content-addressed chunk store, so a layout survives restarts on the storage path it was written to. Cross-device and cross-identity replication is not implemented in this repository; see section 3.
+- The canvas is backed by **QuantumFS**, the content-addressed chunk store, which persists the quantum states an ACL program declares. A card layout is not persisted: no code in this repository writes one, so a layout does not survive a restart. Cross-device and cross-identity replication is not implemented in this repository; see section 3, and the persistence route is recorded in [docs/browser-shell-plan.md](docs/browser-shell-plan.md) section 6.
 
 ---
 

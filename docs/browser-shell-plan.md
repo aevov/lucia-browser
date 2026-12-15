@@ -1,10 +1,11 @@
 # Browser shell plan: the host that paints the draw queue
 
-Written 2026-12-15 for task #13. No code has been written for it. This document
-states what is in the tree, the route recommended and the measurement behind it,
-the split that keeps the heavy build off this machine, six acceptance rows each of
-which fails when the code it grades is broken, and one decision that is the
-owner's.
+Written 2026-12-15 for task #13, and revised the same day after the owner's answer
+on persistence. No code has been written for it. This document states what is in the
+tree, the route recommended and the measurement behind it, the split that keeps the
+heavy build off this machine, seven acceptance rows each of which fails when the code
+it grades is broken, and where user data is to live — section 6, which records what
+the aevovq3 account publishes today and why this increment does not depend on it.
 
 ## 1. What is in the tree
 
@@ -125,32 +126,92 @@ that exits 0.
 - a6 — the bundle compiles in CI, and the front-end's card renderer is graded by a
   Node test over the JSON that the Rust command emits, using the same `DrawCommand`
   values a1 reads. Fails when the renderer and the command disagree about a field.
+- a7 — a layout round-trips: `serde_json` over the commands a session has drawn
+  returns an equal `Vec<DrawCommand>`, and the session holds no layout state outside
+  that value. Graded over the same three cards a1 reads. Fails when a position or a
+  colour is kept somewhere the serialised form does not carry, because the round trip
+  then reads short and the account store in section 6 would write a partial layout.
 
-## 6. The one decision
+## 6. Where user data lives
 
-`ARCHITECTURE.md:29` states that the canvas is backed by QuantumFS "so a layout
-survives restarts on the storage path it was written to". Nothing in this repository
-writes a layout: `execute_acl` persists declared quantum states (`:409-440`) and no
-card or position reaches storage, and QuantumFS has no API for arbitrary bytes.
+The owner's answer: browser users' data is to live automatically in their aevovq3
+account, and aevovq3 is being readied. That is a direction, not a dependency this
+increment can be graded against, so the two are kept apart here: what the account
+publishes today is measured below, and what this increment builds is the part that does
+not move while that measurement changes.
 
-Either:
+What the aevovq3 backend publishes, read in that checkout's `packages/backend/src`,
+without writing to it:
 
-- (a) correct that sentence — the layout lives in the session and in the front-end,
-  and QuantumFS backs state, not layout. One doc edit, no code, and the claim stops
-  running ahead of the tests; or
-- (b) add a bytes-chunk API to `quantumfs` and persist layouts as chunks. That is a
-  change to a crate whose tests grade amplitude encoding, compression and BLAKE3
-  ids, so it carries its own fixtures and its own mutation rows.
+- Identity. `POST /auth/exchange` (`routes/auth/Exchange.ts`) takes
+  `{token, userId, tier?}`, validates the token against an Aevov auth URL
+  (`utils/AevovAuth.ts:65`, 5 s timeout), upserts a local `users` row and mints a
+  30-day JWT returned in the body and set as an httpOnly cookie. Tokens whose value
+  begins `local-anon:`, `tok-` or `test-` skip validation, which the handler states in
+  a comment as trusting local cr8-client tokens. This is the bridge a browser uses:
+  the operator's node holds the Aevov identity by the ruling in `PROTOCOLS.md` §6.1,
+  and the browser never holds a key of its own.
+- The account key is the username. `utils/AevovAuth.ts` states on
+  `resolveStorageUserId` that file-index and empress-seed keys are written by
+  cr8-client using the Aevov identity, and that for an Exchange user the username is
+  that identity, so the uuid is not a storage key.
+- Bytes. `routes/files/Upload.ts` (`POST /upload`) returns a presigned URL for a
+  direct upload to network storage, with the size and name charged against the
+  account's quota; `routes/files/UploadProcess.ts` (`POST /upload/process`) then
+  records the object and returns its uuid. So account bytes take three requests — ask,
+  put, record — and `GET /user/me` (`routes/user/Me.ts`) reports used quota.
+- Not a general store. `routes/empress/ChunkPut.ts` and `ChunkGet.ts` move bytes, but
+  `utils/Empress.ts:16` restricts the key to `^(res|sig|nwc)-[a-f0-9]{64}$`, so that
+  route carries COD coordinate keys and nothing else. A listing of every `url:` in
+  `packages/backend/src/routes` shows no per-user key-value or document route: the
+  account-scoped ones are `/upload`, `/upload/process`, `/file/:uuid`, `/files`,
+  `/user/me`, `/user/tokens` and `/users/me/profile`.
+- Durability is mid-change. `GET /api/empress/ping` on the two local deployments at
+  2026-12-15T15:37:40Z answers `storage: "memory"` on `127.0.0.1:24424` and
+  `storage: "tiered"` on `127.0.0.1:24425`. The durable tier is landing on one of them
+  under another lane, and the other has none, so a browser increment that wrote to
+  either today would be writing to a target that moves.
 
-Recommendation: (a) now, and (b) as a separate task with its own acceptance rows.
-The reason is scope, not difficulty: (b) touches a crate that is graded against
-published storage behaviour, and mixing it into the shell increment would make a
-single failure ambiguous about which crate caused it.
+The layout is a separate question from the account, and it is the one this repository
+already answers in writing. Before this revision `ARCHITECTURE.md:29` read
+
+> The canvas is backed by **QuantumFS**, the content-addressed chunk store, so a layout
+> survives restarts on the storage path it was written to.
+
+Nothing in this repository wrote a layout: `execute_acl` persists the quantum states a
+program declared (`crates/nara-engine/src/lib.rs:409-440`), no card or position reached
+storage, and QuantumFS has no API for arbitrary bytes.
+
+Three consequences, and they are the plan for this increment:
+
+1. Correct that sentence, which this revision does: it now states that QuantumFS
+   persists the quantum states a program declares and that a card layout is not
+   persisted, because no code in this repository writes one. The aevovq3 path is then
+   recorded as absent rather than implied, which is what section 3 of `ARCHITECTURE.md`
+   already does for replication.
+2. Build the shell with no remote persistence. The only write to storage in this
+   increment is the one `execute_acl` already makes. A layout is one
+   `serde_json`-serialisable value and the session keeps nothing else about it, which
+   is what a7 grades, so the account store later writes the same value this
+   increment reads.
+3. Do not add a bytes-chunk API to `quantumfs` for the layout. That crate is graded
+   against published storage behaviour — amplitude encoding, compression and BLAKE3
+   ids — and changing it inside the shell increment would make a single failure
+   ambiguous about which crate caused it. The layout is account data, not a quantum
+   state, and the account's file store already accepts arbitrary bytes.
+
+The aevovq3-backed store is therefore its own task, and the contract it will use is
+recorded above so that task is a fill-in rather than a redesign: an identity from the
+operator's node, an exchange at `/auth/exchange`, and account bytes through the files
+route. It waits on the tier question above settling, on a decision about which of the
+two local deployments is the one a browser talks to, and on `blockedExtensions` and
+quota being read rather than assumed.
 
 ## 7. Not in this plan
 
 Cross-device and cross-identity replication (`ARCHITECTURE.md` §3 already records it
 as absent). Any signing key in the shell — the ruling in `PROTOCOLS.md` §6.1 leaves
-identity with the operator's node. A bundle build on this machine. And a second
-renderer: the draw queue is the only source of painted frames, which is why a1 and
-a2 grade the queue rather than a screenshot.
+identity with the operator's node. An aevovq3 account store for layouts and user data,
+which section 6 records as the next task and which waits on the tier read there. A
+bundle build on this machine. And a second renderer: the draw queue is the only source
+of painted frames, which is why a1 and a2 grade the queue rather than a screenshot.
