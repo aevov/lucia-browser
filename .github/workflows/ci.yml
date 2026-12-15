@@ -246,7 +246,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           find src-tauri/target/release/bundle -name '*.deb' | grep -q .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lucia-deb
           path: src-tauri/target/release/bundle/deb/*.deb
