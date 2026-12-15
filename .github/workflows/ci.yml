@@ -164,6 +164,21 @@ jobs:
       - name: the licensing gate reports each rule it claims
         run: sh tools/check-licensing-mutants.sh
 
+  release:
+    name: one release version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # One number names one release: every workspace member manifest, src-tauri/Cargo.toml and
+      # package.json, with the tag carrying the same digits (docs/release-checklist.md). The value
+      # is not written into the script, so this step stays green through the release whose job is
+      # to move it and red the moment two declarations disagree.
+      - name: the declarations agree and the gate reports a drift
+        run: |
+          sh tools/check-version.sh
+          sh tools/check-version.sh self-test
+
   bundle:
     name: tauri bundle (deb)
     runs-on: ubuntu-latest
@@ -182,6 +197,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Run 49632280172 compiled the bundle binary and then lost step 8 to
+      # `failed to build bundler settings: invalid category`, a field no check in this tree read.
+      # These rows grade the config the bundler reads, and the self-test breaks each one, so the
+      # failure a runner would report after several minutes of compiling is printed here in
+      # seconds and is reproducible with `npm run test:bundle`.
+      - name: bundle configuration is graded before the build
+        run: |
+          node tools/check-bundle-config.mjs
+          node tools/check-bundle-config.mjs self-test
 
       # The list the Tauri v2 Linux prerequisites page names for a deb.
       - name: webkit and bundling packages

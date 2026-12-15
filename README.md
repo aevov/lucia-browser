@@ -31,7 +31,11 @@ Lucia is powered by the **Nara Engine**, the world's first Hyper-Orchestration b
 
 ### Prerequisites
 - **Rust Toolchain**: Install via [rustup.rs](https://rustup.rs/).
-- **Node.js**: used only by the `npm run` aliases below, which call `cargo`.
+- **Node.js**: used by the `npm run` aliases. Some call `cargo`; two run Node directly,
+  `npm run test:render` against `tools/shell-render-test.mjs` and `npm run test:bundle`
+  against `tools/check-bundle-config.mjs`. No package is installed and there is no
+  `node_modules` directory: `package.json` sets `"type": "module"` so Node imports the
+  front-end sources as they are.
 - **Tauri CLI**: not needed on your machine. `src-tauri/` is a cargo workspace of its own and
   the root manifest excludes that directory, so no command run at the repository root
   resolves Tauri. The `bundle` job of `.github/workflows/ci.yml` builds it, on a runner that
@@ -48,6 +52,12 @@ cargo test -p browser-shell --locked
 # The card renderer against the payload Rust writes. No window, no webkit.
 npm run test:render
 
+# The bundle's own configuration: the fields only the bundler reads. No compile.
+npm run test:bundle
+
+# One release number across the ten declarations that carry it. No compile.
+npm run test:version
+
 # The same through npm, plus the feature matrix and the licensing gate
 npm test
 npm run check
@@ -56,7 +66,9 @@ npm run check
 Every check above also runs in CI (`.github/workflows/ci.yml`): the format check,
 `clippy -D warnings`, a release build and a five-entry feature matrix; the shell's mutation
 rows and its dependency-boundary read; the card-renderer gate; the licensing gate and the run
-that grades it; and a Tauri bundle build whose artifact digest the job summary prints. Nothing
+that grades it; the release-version gate and its self-test; and a Tauri bundle job that grades
+`src-tauri/tauri.conf.json` before it compiles, then prints the artifact digest in its job
+summary. Nothing
 here has to be compiled locally.
 Results are on the Actions tab.
 When you do compile, point the output outside the tree:
@@ -78,8 +90,10 @@ expectations recorded beside
 the schemas under `specs/qns/` and `specs/htq/`, and rebuilds the crate with one rule
 broken at a time to show the comparison moves.
 `sh tools/qns-live-read.sh` needs no checkout — it reads the local node's published
-records through the ceilings this crate derives. Neither is in CI. See
-[PROTOCOLS.md](PROTOCOLS.md#6-qns-name-records-and-the-local-forwarder).
+records through the ceilings this crate derives. Neither is in CI. Expect 11 of its 12
+cells on a host running the node: the one that fails is the deployment's missing
+`cache-control: no-store`, recorded with its cause in
+[PROTOCOLS.md](PROTOCOLS.md#62-checking-the-codec-and-the-querier-against-the-meshs).
 
 ### What the bundle does today
 `src-tauri/` and `src/` are in the tree. The binary is one window with two commands,
@@ -95,6 +109,19 @@ address bar and no document surface, so Mode A of
 resolves a `.q` name through the local forwarder and `shell/src/cod.rs` resolves a COD share
 key to a conductor URL, and neither result reaches the webview yet. The engine crates under
 `crates/` are complete and tested.
+
+The release line is `0.1.x`. [docs/release-checklist.md](docs/release-checklist.md) is the
+procedure that cuts one: the ten places a version is declared, the tag, the release notes, and
+the read of the deb the bundle job produced. Section 8 of that file states what a `1.0.0`
+release would require and does not have today.
+
+## 🔒 Security
+
+Report a vulnerability through [SECURITY.md](SECURITY.md), which also states the trust model in
+force: the browser holds no signing key, a `.q` name resolves only through the operator's local
+forwarder, and the best grade a resolved page reaches without a pinned key is `digest`. That
+file lists the known absences as plainly as it can, so a reviewer is not reporting the shape of
+the product as a defect.
 
 ## 🏛️ Architecture & Lineage
 Lucia is a core component of the **Wakanda Technologies 4.0 Generation**.

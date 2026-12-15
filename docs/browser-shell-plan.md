@@ -1,26 +1,33 @@
 # Browser shell plan: the host that paints the draw queue
 
 Written 2026-12-15 for task #13, and revised the same day after the owner's answer on
-persistence and four times more as increments landed. This document states what
+persistence and five times more as increments landed. This document states what
 was in the tree, the route recommended and the measurement behind it, the split that
 keeps the heavy build off this machine, seven acceptance rows each of which fails
 when the code it grades is broken, and where user data is to live — section 6, which
 records what the aevovq3 account publishes today and why this increment does not
 depend on it.
 
-Status as of the fifth revision: `shell/`, package `browser-shell`, carries the session,
+Status as of the sixth revision: `shell/`, package `browser-shell`, carries the session,
 the card layout, the two resolution paths and the draw payload. Rows a1, a2, a3, a4 and a7
 are graded against it by `cargo test -p browser-shell --locked` and by the mutants in
 `tools/shell-mutants.sh`; a5 by the `cargo tree` step of `.github/workflows/ci.yml`; the
-reads are recorded in `WORKLOG.md` under "browser shell (task #13)". Row a6 landed with
-this revision: `src-tauri/` is the bundle, `src/` is the front-end, and the row's two
+reads are recorded in `WORKLOG.md` under "browser shell (task #13)". Row a6 landed with the
+fifth revision: `src-tauri/` is the bundle, `src/` is the front-end, and the row's two
 halves are graded by two instruments. The renderer half is
 `tools/shell-render-local.sh`, which runs on this machine against the drive and needs no
 webkit headers because it builds only the shell crate. The compile half is the `bundle` job
 of the workflow, whose read belongs to the Actions run and not to this document — the
-WORKLOG names the run it was read from. Section 1 below is the read taken before the shell
-landed, so its crate count is one short of the tree today and its statement that no `src/`
-or `src-tauri/` exists is a statement about that earlier tree.
+WORKLOG names the run it was read from. That job has now been read once. Run 49632280172
+reported `compile the bundle binary` success and `bundle the deb` failure, the second ending
+with `failed to build bundler settings: invalid category` because `bundle.category` named
+`Network`, a value Tauri does not document. The field is corrected to a documented kind and
+`node tools/check-bundle-config.mjs` grades that config and seven of its other fields on this
+machine, before a runner spends minutes compiling to discover the same class of mistake. The
+deb's digest is filed in `WORKLOG.md` when the run that carries that fix finishes. Section 1
+below is the read taken before the shell landed, so its crate count is one short of the tree
+today and its statement that no `src/` or `src-tauri/` exists is a statement about that
+earlier tree.
 
 ## 1. What is in the tree
 
@@ -169,16 +176,7 @@ that exits 0.
   colour is kept somewhere the serialised form does not carry, because the round trip
   then reads short and the account store in section 6 would write a partial layout.
 
-Which instrument reads which row, as of the fifth revision. a1, a2, a3, a4, a7 and the
-encoder rules of a6 are rows of `cargo test -p browser-shell --locked`, and each refusal
-among them has a break in `tools/shell-mutants.sh` naming the rows it must move. a5 is the
-`cargo tree -p browser-shell --locked` step of the `shell-mutants` job. a6 is read in two
-halves: `tools/shell-render-local.sh` grades the renderer against the payload
-`shell/examples/draw_json.rs` emits, and the `bundle` job of `.github/workflows/ci.yml`
-grades the compile. The first runs on this machine and needs no webkit headers, because it
-builds only the shell crate. The second does not run here, which is the point of section 3.
-
-Which instrument reads each row, as of the fifth revision. a1, a2, a3, a4, a6's encoder
+Which instrument reads each row, as of the sixth revision. a1, a2, a3, a4, a6's encoder
 rules and a7 are rows of `cargo test -p browser-shell --locked`, and each refusal among
 them has a mutant in `tools/shell-mutants.sh` that names the rows it must move. a5 is the
 `cargo tree -p browser-shell --locked` step of the `shell-mutants` job. a6's two halves are
@@ -186,7 +184,8 @@ read apart from each other: `tools/shell-render-local.sh` grades the renderer ag
 payload `shell/examples/draw_json.rs` emits, and the `bundle` job of
 `.github/workflows/ci.yml` grades the compile. The first runs on this machine; the second
 does not, because it is the one build in this repository that needs webkit development
-headers.
+headers. The config that job reads is graded here by `tools/check-bundle-config.mjs`, added
+after run 49632280172 reached its bundling step and stopped there.
 
 ## 6. Where user data lives
 

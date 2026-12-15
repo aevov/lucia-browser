@@ -15,8 +15,9 @@ We are committed to providing a friendly, safe, and welcoming environment for al
     ```
 3.  **Install dependencies**:
     - Rust (stable)
-    - Node.js (LTS) — for the `npm run` aliases and for the card-renderer gate, which imports
-      `src/render/cards.js` directly
+    - Node.js (LTS) — for the `npm run` aliases, for the card-renderer gate, which imports
+      `src/render/cards.js` directly, and for the bundle-config gate, which reads
+      `src-tauri/tauri.conf.json`. Nothing is installed: there is no `node_modules` directory.
     - Tauri CLI and the webkit headers: not needed. `src-tauri/` is excluded from the root
       cargo workspace, so nothing you run at the repository root compiles it; the `bundle` job
       of `.github/workflows/ci.yml` builds the bundle on a runner that installs
@@ -37,19 +38,26 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
 ## Pull Request Process
 1.  Run the checks. CI runs all of them on the runner, so a local build is optional:
     ```bash
-    npm run check     # fmt, clippy -D warnings, the feature matrix, the renderer gate, the licensing gate
+    npm run check     # fmt, clippy -D warnings, the version and bundle-config gates, the
+                      # feature matrix, the renderer gate, the licensing gate
     ```
-    Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:shell`, `npm run test:licensing`.
+    Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:shell`, `npm run test:render`, `npm run test:bundle`, `npm run test:version`, `npm run test:licensing`.
 2.  If you touched the COD coordinate, run `sh tools/parity-local.sh` against a cr8OS checkout and include its rows. `cod-client` must agree with the mesh module, and each mutant row must still move.
 3.  If you touched the QNS record, frame or query layer, run `sh tools/qns-parity-local.sh` (same requirement, on the record and frame fixtures) and, when a node is running locally, `sh tools/qns-live-read.sh`. Both are maintainer-host reads: the first needs `specs/qns/` and `specs/htq/`, the second needs `127.0.0.1:47832`.
 4.  If you touched `shell/`, run `npm run mutants:shell`. It breaks each rule the acceptance rows in `docs/browser-shell-plan.md` section 5 grade, and requires the rows named for each break to fail and no others; a mutant that leaves the suite green means the row cannot see that rule. That script's job in CI also reads `cargo tree -p browser-shell --locked`, which is row a5: a webview type reaching the shell would make every headless check depend on system libraries.
 5.  If you touched `shell/src/wire.rs`, `src/render/cards.js`, `src-tauri/src/main.rs` or `src/index.html`, run `npm run test:render`. It emits the payload through `shell/examples/draw_json.rs`, grades the renderer against it on eight rows, then breaks the renderer four times and one serialised name once, and names the rows each break must move.
-6.  Update documentation if you change behavior.
-7.  Open a Pull Request against the `main` branch.
-8.  A maintainer from **WPWakanda LLC** will review your code.
+6.  If you touched `src-tauri/tauri.conf.json`, a file under `src-tauri/capabilities/`, a front-end stylesheet or `src/`'s HTML, run `npm run test:bundle`. It grades nine rows the bundler and the page depend on, and the runner is the only other place that reads them: that the config parses, the bundle target, the category against Tauri's documented list, the deb's webkit dependency, the icon list, `build.frontendDist`, the content security policy, whether the page needs an inline style that policy would drop, and whether each capability names a window that exists. Its self-test then applies nine breaks to copies under a scratch directory and requires the row named for each to report it. Run 49632280172 is why this step exists: it compiled the binary and then stopped at a category value nothing in the tree had read.
+7.  If you changed a version declaration, run `npm run test:version`. Ten places carry the release number and it must be one number; `src-tauri/tauri.conf.json` must carry none. `docs/release-checklist.md` step 3 is the procedure, including the `lucia-browser` entry in `src-tauri/Cargo.lock`, which `cargo build --locked` in the bundle job refuses to disagree with.
+8.  Update documentation if you change behavior.
+9.  Open a Pull Request against the `main` branch.
+10.  A maintainer from **WPWakanda LLC** will review your code.
 
 ## 🐛 Reporting Issues
 Please use the GitHub Issue Tracker to report bugs or request features. Be as specific as possible!
+
+Report a vulnerability privately instead: [SECURITY.md](SECURITY.md) states the channel, the
+response window and the parts of the design that are recorded absences rather than defects. Do
+not open an issue for one.
 
 ---
 *Welcome to the Mesh.* 🌐

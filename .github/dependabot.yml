@@ -1,0 +1,39 @@
+version: 2
+
+# Dependency freshness for the three manifests this repository resolves. Cargo is listed twice
+# because src-tauri is a workspace of its own: the root Cargo.lock and src-tauri/Cargo.lock are
+# separate resolutions and one pull request cannot update both.
+#
+# npm is not listed. package.json declares no dependencies and installs nothing; Node is used to
+# run tools/*.mjs directly, so there is no dependency for Dependabot to propose.
+#
+# Security-and-version updates are a repository setting as well as a file: Settings, Code
+# security and analysis. docs/release-checklist.md step 7 records that half.
+
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: tuesday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps(engine)
+
+  - package-ecosystem: cargo
+    directory: "/src-tauri"
+    schedule:
+      interval: weekly
+      day: tuesday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps(bundle)
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: tuesday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: deps(ci)

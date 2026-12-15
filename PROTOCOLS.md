@@ -300,6 +300,9 @@ transport finding §6.1's third consequence records. The one cell that fails is
 dated 2026-12-03 and that header arrived in the mesh's `qns_records.rs` on
 2026-12-04, so the deployment is older than the contract it is graded against.
 
+Reproduced on 2026-12-15 against the same deployment, with the same 11 of 12 and the
+same failing cell. `WORKLOG.md` carries that run's row.
+
 ### 6.3 The shell's route to a name
 
 `shell/src/resolve.rs` is the code path that uses the forwarder, and it adds one rule
