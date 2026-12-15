@@ -31,20 +31,39 @@ Lucia is powered by the **Nara Engine**, the world's first Hyper-Orchestration b
 
 ### Prerequisites
 - **Rust Toolchain**: Install via [rustup.rs](https://rustup.rs/).
-- **Node.js**: Required for the frontend UI logic.
-- **Tauri CLI**: `cargo install tauri-cli`
+- **Node.js**: used only by the `npm run` aliases below, which call `cargo`.
+- **Tauri CLI**: `cargo install tauri-cli`, for the browser shell once `src-tauri/` lands. The engine crates build without it.
 
-### Build Instructions
+### Checks that run today
 ```bash
-# Install frontend dependencies
-npm install
+# Engine tests for the whole workspace
+cargo test --workspace --locked
 
-# Build the Nara engine and browser shell
-cargo tauri build
-
-# Run in development mode
-cargo tauri dev
+# The same through npm, plus the feature matrix and the licensing gate
+npm test
+npm run check
 ```
+
+Every check above also runs in CI (`.github/workflows/ci.yml`): the format check,
+`clippy -D warnings`, a release build and a five-entry feature matrix on each
+push, so nothing here has to be compiled locally. Results are on the Actions tab.
+When you do compile, point the output outside the tree:
+
+```bash
+export CARGO_TARGET_DIR="$HOME/.cache/lucia-cod/target"
+```
+
+### Maintainer-only check
+`sh tools/parity-local.sh` diffs the Rust COD coordinate against the mesh's own
+JavaScript module over the synthetic vectors in
+`crates/cod-client/testdata/coordinate-vectors.json`. It needs a private checkout
+and reads `CR8OS_PATH`, so it is not part of CI. See
+[PROTOCOLS.md](PROTOCOLS.md#5-cod-coordinate-on-demand-conductor-addressing).
+
+### Not in this tree yet
+`src/` and `src-tauri/` (the browser shell) are still to come, so
+`cargo tauri build` and `cargo tauri dev` have nothing to build here. The engine
+crates under `crates/` are complete and tested.
 
 ## 🏛️ Architecture & Lineage
 Lucia is a core component of the **Wakanda Technologies 4.0 Generation**.
@@ -52,6 +71,7 @@ Lucia is a core component of the **Wakanda Technologies 4.0 Generation**.
 - **Generational Hub**: [Wakanda Technologies 4.0](https://github.com/aevov/wakanda-tech-4.0)
 - **Engine Core**: [Nara Engine](https://github.com/aevov/nara-engine) (GPL-3.0)
 - **Logic Engine**: [ACL 3.0](https://github.com/aevov/acl-3.0) (GPL-3.0)
+- **Worklog**: [WORKLOG.md](WORKLOG.md) records what each pass changed, the command that verified it, and which capabilities are still absent.
 
 > [!TIP]
 > **Deep Dive**: For a detailed explanation of the **Nara Spatial Canvas**, the **Hybrid Orchestration Model**, and the **UOE (Universal Optimization Engine)**, read the [ARCHITECTURE.md](ARCHITECTURE.md) guide.

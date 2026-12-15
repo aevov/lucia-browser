@@ -26,7 +26,7 @@ For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
 - Tabs are "unpinned" and become **WebsiteCards** in a 3D grid.
 - Users can cluster related cards together, forming "Neural Links" that synchronize state between disparate domains.
-- The canvas is backed by the **QuantumFS** mesh storage, meaning your spatial layout persists across all your devices and identities.
+- The canvas is backed by **QuantumFS**, the content-addressed chunk store, so a layout survives restarts on the storage path it was written to. Cross-device and cross-identity replication is not implemented in this repository; see section 3.
 
 ---
 
@@ -36,6 +36,23 @@ Lucia supports the next generation of decentralized communication:
 - **HTTQ (Hyper-Text Transport Quantum)**: A p2p protocol that uses quantum-resistant encryption and neural routing via Tansu Relays.
 - **QNS (Quantum Name System)**: A decentralized DNS alternative where `.q` domains (e.g., `wakanda.q`) are resolved via the Aevov Mesh Orbitals.
 - **AevIP**: The underlying mesh networking layer that enables anonymous, censor-proof data transit.
+- **COD (Coordinate-On-Demand)**: The conductor addressing layer. A COD read names a key and the coordinate answers which orbital serves it; see [PROTOCOLS.md](PROTOCOLS.md#5-cod-coordinate-on-demand-conductor-addressing) section 5 and `crates/cod-client`.
+
+### Where each layer lives
+
+| Path | Layer | Status |
+| --- | --- | --- |
+| `crates/acl-interpreter` | ACL 3.0 tokenizer, AST and evaluator | in the tree |
+| `crates/nara-engine` | orchestration backplane, UOE pass, draw queue | in the tree |
+| `crates/quantumfs` | content-addressed chunk store (BLAKE3 ids, LZ4 records) | in the tree |
+| `crates/io-uring-layer` | file I/O, io_uring when the kernel grants a ring | in the tree |
+| `crates/cod-client` | COD coordinate and registry verification | in the tree |
+| `src/`, `src-tauri/` | browser shell and UI | not yet in the tree |
+
+QuantumFS stores and retrieves chunks. Replication, erasure coding and error
+correction are not implemented there; a state exists on the storage path it was
+written to. The mesh transport half of QNS resolution runs through `cr8-client`'s
+local gateway, so a `.q` name resolves only where `cr8-client` is running.
 
 ---
 
