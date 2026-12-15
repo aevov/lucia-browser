@@ -1,12 +1,14 @@
 #!/bin/sh
 # Mutation rows for the browser shell's acceptance criteria.
 #
-# docs/browser-shell-plan.md section 5 names seven rows a1 to a7. Five of them are
+# docs/browser-shell-plan.md section 5 names seven rows a1 to a7. Six of them are
 # rules about what the code refuses to do — a1 the cursor advances, a2 a coordinate
 # outside the extent is refused rather than moved, a3 a request that reached no
-# forwarder reports a transport finding and no trust state, a7 the round trip keeps
-# every field — and a test that only ever passes proves nothing about a refusal. This
-# script breaks each rule in a scratch copy of the repository, runs
+# forwarder reports a transport finding and no trust state, a4 a registry is read only
+# under the digest the caller pinned and a key with no home reports no home rather than
+# the first row, a7 the round trip keeps every field — and a test that only ever passes
+# proves nothing about a refusal. This script breaks each rule in a scratch copy of the
+# repository, runs
 # `cargo test -p browser-shell` there, and requires the named rows to fail and to be
 # the only rows that fail. A mutant that leaves the suite green means the row cannot
 # see that rule, which is a defect in the row and not in the mutant.
@@ -294,6 +296,59 @@ if restore_pristine && apply_mutant resolve.rs "$action_from" "$action_to"; then
     fi
 else
     echo "FAIL proxy-action-lost: the substitution did not apply to shell/src/resolve.rs"
+    fail=1
+fi
+
+# a4 — the home. Answering with the first row in the document instead of the row the
+# coordinate names sends a read to a conductor it did not pick, and it also answers a
+# key whose every row is degraded, which is the second half of the same rule.
+home_from=$(cat <<'FROM'
+    match reg.resolve(key) {
+        Some(c) => CodOutcome::Resolved {
+FROM
+)
+home_to=$(cat <<'TO'
+    let picked = reg.conductors.first();
+    match picked {
+        Some(c) => CodOutcome::Resolved {
+TO
+)
+if restore_pristine && apply_mutant cod.rs "$home_from" "$home_to"; then
+    if run_suite home-is-the-first-row; then
+        echo "FAIL home-is-the-first-row: the suite is green with the first row answering every key"
+        tail -6 "$scratch/home-is-the-first-row.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant home-is-the-first-row 2 \
+            cod::tests::a_key_resolves_to_the_conductor_url_the_coordinate_names \
+            cod::tests::every_row_degraded_reports_no_home_rather_than_the_first_row
+    fi
+else
+    echo "FAIL home-is-the-first-row: the substitution did not apply to shell/src/cod.rs"
+    fail=1
+fi
+
+# a4 — the pin. Reading the registry with no digest turns a substituted row set into an
+# answer, which is the one thing the community edition's digest exists to prevent: the
+# build ships no registry of its own, so the bytes a gateway served are otherwise
+# verified against nothing.
+pin_from='    match fetch_registry(url, Some(pin)) {'
+pin_to=$(cat <<'TO'
+    let _ = pin;
+    match fetch_registry(url, None) {
+TO
+)
+if restore_pristine && apply_mutant cod.rs "$pin_from" "$pin_to"; then
+    if run_suite pin-ignored; then
+        echo "FAIL pin-ignored: the suite is green with the digest pin dropped"
+        tail -6 "$scratch/pin-ignored.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant pin-ignored 1 \
+            cod::tests::a_substituted_registry_is_refused_by_its_digest
+    fi
+else
+    echo "FAIL pin-ignored: the substitution did not apply to shell/src/cod.rs"
     fail=1
 fi
 

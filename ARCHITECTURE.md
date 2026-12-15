@@ -47,7 +47,9 @@ Lucia supports the next generation of decentralized communication:
 | `crates/quantumfs` | content-addressed chunk store (BLAKE3 ids, LZ4 records) | in the tree |
 | `crates/io-uring-layer` | file I/O, io_uring when the kernel grants a ring | in the tree |
 | `crates/cod-client` | COD coordinate and registry verification | in the tree |
-| `src/`, `src-tauri/` | browser shell and UI | not yet in the tree |
+| `crates/qns-client` | QNS record layout, codec, BIP-340 verification, forwarder path | in the tree |
+| `shell/` | browser shell library: the draw-queue session, the card layout, the `.q` forwarder path and the COD conductor path | in the tree |
+| `src/`, `src-tauri/` | the Tauri binary and the front-end | not yet in the tree |
 
 QuantumFS stores and retrieves chunks. Replication, erasure coding and error
 correction are not implemented there; a state exists on the storage path it was

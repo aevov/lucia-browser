@@ -1,20 +1,20 @@
 # Browser shell plan: the host that paints the draw queue
 
 Written 2026-12-15 for task #13, and revised the same day after the owner's answer on
-persistence and twice more as increments landed. This document states what
+persistence and three times more as increments landed. This document states what
 was in the tree, the route recommended and the measurement behind it, the split that
 keeps the heavy build off this machine, seven acceptance rows each of which fails
 when the code it grades is broken, and where user data is to live — section 6, which
 records what the aevovq3 account publishes today and why this increment does not
 depend on it.
 
-Status as of the third revision: `shell/`, package `browser-shell`, has landed, and
-rows a1, a2, a3, a5 and a7 are graded against it by `cargo test -p browser-shell
+Status as of the fourth revision: `shell/`, package `browser-shell`, has landed, and
+rows a1, a2, a3, a4, a5 and a7 are graded against it by `cargo test -p browser-shell
 --locked` and `tools/shell-mutants.sh`, with the reads recorded in `WORKLOG.md` under
-"browser shell (task #13)". Rows a4 and a6 are not implemented: no COD key goes
-through a digest-pinned registry, and there is still no `src-tauri/` or `src/` in the
-tree. Section 1 below is the read taken before the shell landed, so its crate count is
-one short of the tree today.
+"browser shell (task #13)". Row a6 is the one left: there is still no `src-tauri/` or
+`src/` in the tree, so no bundle builds in CI and no front-end renderer exists to
+grade. Section 1 below is the read taken before the shell landed, so its crate count
+is one short of the tree today.
 
 ## 1. What is in the tree
 
@@ -140,7 +140,10 @@ that exits 0.
   come from the proxy rules already in `qns-client`, not from new numbers.
 - a4 — a COD key resolves to a conductor URL through a digest-pinned registry, and a
   substituted registry is refused by digest. Graded with the same vectors
-  `tools/parity-local.sh` uses.
+  `tools/parity-local.sh` uses. Landed as `shell/src/cod.rs`: the vectors file's
+  `cip` values are refused by the registry grammar `^cip-[a-z0-9]+$`, so the
+  documents under test carry each one with the characters the grammar refuses removed
+  from the suffix, which `PROTOCOLS.md` section 5.6 records and one row grades.
 - a5 — `cargo tree -p browser-shell` contains no `tauri`, `wry` or `webkit` entry.
   Fails when the split in section 3 is undone.
 - a6 — the bundle compiles in CI, and the front-end's card renderer is graded by a

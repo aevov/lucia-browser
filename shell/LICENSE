@@ -24,6 +24,7 @@ This directory is the shell half of the repository's hybrid licensing model. The
 orchestration crates under `crates/` are GPL-3.0-only; see the repository `LICENSE`
 for both halves and `tools/check-licensing.sh` for the boundary this file declares.
 
-This directory depends on `qns-client`, which is GPL-3.0-only and supplies the
-forwarder rules `src/resolve.rs` reads. A binary that links both is distributed under
+This directory depends on `qns-client` and `cod-client`, which are GPL-3.0-only and
+supply the forwarder rules `src/resolve.rs` reads and the registry verification and
+coordinate `src/cod.rs` reads. A binary that links this directory is distributed under
 GPL-3.0. The MIT text above covers this directory's own source, not that combination.

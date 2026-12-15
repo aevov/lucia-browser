@@ -118,6 +118,49 @@ move, so a green run means the read is sensitive and not merely unreached. It
 imports a file from the private checkout, so it runs on a maintainer host; CI
 grades the Rust side alone.
 
+### 5.6 The shell's route to a conductor
+
+`shell/src/cod.rs` is the code path that uses the coordinate from the browser: it
+reads a registry a loopback gateway holds and resolves a share key to the URL the
+registry puts that conductor behind. `cod-client` owns every rule that decides
+whether a document is one it can honour (§5.4), so nothing is restated there. Two
+rules are added, and both are the community edition's:
+
+1. A registry is read only under a digest the caller carries. `fetch_registry`
+   accepts no pin at all, and the shell's entry point takes one and has no argument
+   that omits it, so a substituted row set is refused before a single row is read.
+   This is the consequence of §5.4's last paragraph: a build that ships no registry
+   has no other evidence that the bytes a gateway served are the bytes verified.
+2. A key the coordinate homes on no conductor reports no home. `CodOutcome::Unhomed`
+   is its own variant rather than an empty answer, because a caller that fell back to
+   the first row in the document would send the read to a conductor the mesh has
+   marked down in `kvDegraded`.
+
+Six rows grade this, and their inputs are the file §5.5 grades, read from
+`crates/cod-client/testdata/coordinate-vectors.json` at test time rather than copied
+into the module. One finding came out of that: the file's `cip` values are coordinate
+inputs, not registry addresses. The grammar in §5.4 is `^cip-[a-z0-9]+$`, and
+`cip-parity-a` carries a hyphen inside the suffix, so every document built from the
+file's rows verbatim was refused with `BadCip` on the first row. The documents under
+test therefore carry each file `cip` with the characters the grammar refuses removed
+from the suffix, and one row grades that refusal by serving the file's cips verbatim
+and requiring `BadCip` naming `cip-parity-a`. The substitution does not touch what
+these rows claim: every home is computed over the same substituted cips, and the
+coordinate's score table is §5.5's read, not this one.
+
+The home each key resolves to is computed independently of `Registry::resolve`, from
+`cod_client::hrw` and `slot_count` over the file's own rows and keys, with ties
+broken on `cip` ascending as §5.1 states. So a path that returned the first row in the
+document would disagree with the row that reads all eight keys the file carries. The
+rows also cover the file's degraded cases (the `all-by-qpid` case translated to the
+cips the document holds), the file's weight-0 row (refused by name, with the same
+rows minus that one parsing), and four non-loopback authorities refused before a
+socket opens.
+
+`tools/shell-mutants.sh` breaks each of the two rules once — answering with the first
+row of the document, and reading the registry with the pin dropped — and requires the
+rows named for each break to fail and no others.
+
 ## 6. QNS: name records and the local forwarder
 
 `crates/qns-client` reads `.q` records. A record is a fixed header followed by

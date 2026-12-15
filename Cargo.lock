@@ -69,6 +69,7 @@ dependencies = [
 name = "browser-shell"
 version = "0.1.0"
 dependencies = [
+ "cod-client",
  "nara-engine",
  "qns-client",
  "quantumfs",

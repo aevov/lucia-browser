@@ -24,9 +24,9 @@ We are committed to providing a friendly, safe, and welcoming environment for al
 
 ## 🏗️ Architecture Awareness
 Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code lives:
-- **Shell library (`shell/`)**: MIT License. The session over the Nara draw queue and the card layout it paints. It carries no Tauri, webview or HTTP-stack dependency, so `cargo test -p browser-shell` grades its rules without a window.
+- **Shell library (`shell/`)**: MIT License. The session over the Nara draw queue, the card layout it paints, the `.q` forwarder path and the COD conductor path. It carries no Tauri, webview or HTTP-stack dependency, so `cargo test -p browser-shell` grades its rules without a window. It depends on `qns-client` and `cod-client`, which are GPL-3.0-only, so a binary linking this directory is distributed under GPL-3.0 and the MIT text covers this directory's own source rather than that combination.
 - **UI / Frontend (`src/`)**: MIT License. Logic here should be generic and UI-focused. That directory is not in the tree yet.
-- **Engine / Core (`crates/`)**: GPL-3.0-only. Logic here (Nara, ACL, QuantumFS, io-uring, COD) defines the orchestration backplane.
+- **Engine / Core (`crates/`)**: GPL-3.0-only. Logic here (Nara, ACL, QuantumFS, io-uring, COD, QNS) defines the orchestration backplane.
 
 `sh tools/check-licensing.sh` grades that boundary: a crate under `crates/` needs `license = "GPL-3.0-only"` in its manifest, the GPL text at `crates/<name>/LICENSE`, and the two `// SPDX-` header lines at the top of every file under its `src/`, `examples/` and `tests/`; and no manifest outside `crates/` may declare GPL. `shell/Cargo.toml` declares MIT and ships that text at `shell/LICENSE`.
 

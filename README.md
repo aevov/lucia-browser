@@ -70,8 +70,10 @@ records through the ceilings this crate derives. Neither is in CI. See
 [PROTOCOLS.md](PROTOCOLS.md#6-qns-name-records-and-the-local-forwarder).
 
 ### Not in this tree yet
-`src/` and `src-tauri/` (the browser shell) are still to come, so
-`cargo tauri build` and `cargo tauri dev` have nothing to build here. The engine
+`src/` and `src-tauri/` are still to come, so
+`cargo tauri build` and `cargo tauri dev` have nothing to build here. The shell
+library they will link, `shell/`, is in the tree and graded headlessly by
+`cargo test -p browser-shell`, which needs no window and no webkit. The engine
 crates under `crates/` are complete and tested.
 
 ## 🏛️ Architecture & Lineage
