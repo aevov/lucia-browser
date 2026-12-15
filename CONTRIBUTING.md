@@ -36,7 +36,7 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
     ```
     Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:licensing`.
 2.  If you touched the COD coordinate, run `sh tools/parity-local.sh` against a cr8OS checkout and include its rows. `cod-client` must agree with the mesh module, and each mutant row must still move.
-3.  If you touched the QNS record or frame layer, run `sh tools/qns-parity-local.sh` (same requirement, on the record and frame fixtures) and, when a node is running locally, `sh tools/qns-live-read.sh`. Both are maintainer-host reads: the first needs `specs/qns/` and `specs/htq/`, the second needs `127.0.0.1:47832`.
+3.  If you touched the QNS record, frame or query layer, run `sh tools/qns-parity-local.sh` (same requirement, on the record and frame fixtures) and, when a node is running locally, `sh tools/qns-live-read.sh`. Both are maintainer-host reads: the first needs `specs/qns/` and `specs/htq/`, the second needs `127.0.0.1:47832`.
 4.  Update documentation if you change behavior.
 5.  Open a Pull Request against the `main` branch.
 6.  A maintainer from **WPWakanda LLC** will review your code.

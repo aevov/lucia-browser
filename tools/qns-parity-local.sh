@@ -85,7 +85,7 @@ fi
 
 if ! node "$PARITY" --spec "$CR8OS_PATH" --probe "$probe" >"$scratch/control.out" 2>"$scratch/control.err"; then
     echo "FAIL control: parity is not green with an unmutated crate, so nothing below it is a read"
-    grep '^FAIL' "$scratch/control.out" | head -8 | sed 's/^/       /'
+    sed -n '/^FAIL/p' "$scratch/control.out" | head -8 | sed 's/^/       /'
     sed 's/^/       /' "$scratch/control.err"
     exit 1
 fi
@@ -135,7 +135,7 @@ for mutant in $(tr ' ' '\n' <"$scratch/mutants.txt"); do
         bad "$mutant: rc $rc but no differing row was named"
         continue
     fi
-    ok "$mutant: $differ of $rows rows diverge ($(grep -m1 '^FAIL ' "$scratch/$mutant.out" | sed 's/^FAIL //' | cut -c1-40))"
+    ok "$mutant: $differ of $rows rows diverge ($(sed -n 's/^FAIL //p' "$scratch/$mutant.out" | head -1 | cut -c1-40))"
 done
 
 expected=$((1 + mutants))

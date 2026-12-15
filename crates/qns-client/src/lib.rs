@@ -3,7 +3,7 @@
 
 //! Reading `.q` names: what a record says, and whether these bytes are what a key authorised.
 //!
-//! Three layers, in the order a page is graded.
+//! Four layers, in the order a page is graded.
 //!
 //! * [`codec`] walks the [`layout`] tables and turns record bytes into fields. The version byte
 //!   picks the table, so a record written for a layout this crate does not carry is refused rather
@@ -11,6 +11,8 @@
 //! * [`schnorr`] verifies BIP-340 signatures over secp256k1, and [`trust`] applies the record rules
 //!   to decide a state: `unsigned`, `digest`, `trusted`, or one of the named refusals between them.
 //! * [`proxy`] speaks to the operator's local forwarder, which is how a name reaches a body at all.
+//! * [`query`] speaks the mesh's own name protocol: one `httq_frame_v2` asking for a name, one
+//!   answer frame back, and the record inside it graded through the same [`trust`] rules.
 //!
 //! Nothing here holds a secret. A record's signature is checked against a *public* key the operator
 //! pins, and the private half stays on the node that publishes — a browser that could sign a record
@@ -38,6 +40,7 @@ pub mod curve;
 pub mod field;
 pub mod layout;
 pub mod proxy;
+pub mod query;
 pub mod schnorr;
 pub mod trust;
 
@@ -46,6 +49,10 @@ mod tests;
 
 pub use codec::{decode, decode_any, err_line, ok_line, Decoded, Error as CodecError, Fail};
 pub use layout::{Layout, RECORD_LAYOUTS, RECORD_TYPES, TARGET_KINDS};
+pub use query::{
+    build_answer, build_frame, build_query, frame_branch, interpret, qik, qik_hex, resolve_at,
+    Answer, Frame, Resolution, CT_ANSWER, CT_QUERY, CT_REFUSED,
+};
 pub use schnorr::{qns_record_digest, tagged_hash, verify_schnorr, Refusal};
 pub use trust::{classify, verify_content_record, ClassifyInput, State, Trust};
 

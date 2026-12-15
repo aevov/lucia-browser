@@ -207,6 +207,95 @@ else
     fi
 fi
 
+# ── cell 5: the identifier this crate derives is the one the node publishes ─────────
+
+pubkey=$(node -e '
+const adv = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const pk = adv.key && adv.key.pubkey ? adv.key.pubkey : "";
+process.stdout.write(/^[0-9a-f]{64}$/.test(pk) ? pk : "");
+' "$scratch/records.json" 2>/dev/null) || pubkey=""
+published_qik=$(node -e '
+const adv = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const q = adv.key && adv.key.qik ? adv.key.qik : "";
+process.stdout.write(/^[0-9a-f]{64}$/.test(q) ? q : "");
+' "$scratch/records.json" 2>/dev/null) || published_qik=""
+
+if [ -z "$pubkey" ] || [ -z "$published_qik" ]; then
+    bad "the advertisement carries no pubkey/qik pair to compare, so the identifier read has no subject"
+else
+    printf 'qik\t%s\n' "$pubkey" >"$scratch/qik.tsv"
+    derived=$("$probe" "$scratch/qik.tsv" 2>/dev/null | sed -n 's/^QIK\t[0-9a-f]*\t\([0-9a-f]*\)$/\1/p')
+    if [ -z "$derived" ]; then
+        bad "the probe printed no QIK row for a 64-hex key"
+    elif [ "$derived" = "$published_qik" ]; then
+        ok "sha256 of the advertised pubkey is the qik the advertisement publishes, so an operator pins a key and this crate derives the name the mesh uses"
+    else
+        bad "this crate derives a different identifier from the advertised key than the node publishes (both 64 hex, neither printed)"
+    fi
+fi
+
+# ── cell 6: a name query on the node's own listener, both gate branches ─────────────
+#
+# `/qns/query` is a route on the node's listener, not on the forwarder, and the node arms its peer
+# signature gate (`cr8-client-rs/src/peer_gate.rs`) when CR8_PEER_KEYS is set. Lucia holds no key by
+# the owner's ruling of 2026-12-14, so an armed gate is the expected finding here and is reported as
+# the transport limit it is; an ungated node is graded on the frame it answers with.
+
+query_name=$(node -e '
+const adv = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const n = (adv.records || []).map((r) => r.name).filter((x) => /\.(q|quantum)$/.test(x || ""))[0] || "";
+process.stdout.write(n);
+' "$scratch/records.json" 2>/dev/null) || query_name=""
+
+if [ -z "$query_name" ]; then
+    bad "the advertisement carries no name to query"
+else
+    printf 'queryframe\t%s\t%s\n' "$query_name" "$(date -u +%s)" >"$scratch/mk.tsv"
+    frame_hex=$("$probe" "$scratch/mk.tsv" 2>/dev/null | sed -n 's/^QUERYFRAME\t[^\t]*\t[^\t]*\t\([0-9a-f]*\)$/\1/p')
+    if [ -z "$frame_hex" ]; then
+        bad "this crate could not build a query frame for a published name"
+    else
+        node -e '
+const fs = require("node:fs");
+fs.writeFileSync(process.argv[1], Buffer.from(process.argv[2], "hex"));
+' "$scratch/frame.bin" "$frame_hex" || : >"$scratch/frame.bin"
+        q_status=$(curl -s -o "$scratch/answer.bin" -D "$scratch/answer.h" -w '%{http_code}' \
+            --max-time 15 -X POST -H 'Content-Type: application/octet-stream' \
+            --data-binary "@$scratch/frame.bin" "$GATEWAY/qns/query" 2>"$scratch/query.err") || q_status=000
+        tag=$(sed -n 's/^[Xx]-[Cc][Rr]8-[Qq][Nn][Ss]: *\([A-Za-z_]*\).*/\1/p' "$scratch/answer.h" 2>/dev/null | head -1)
+        if [ "$q_status" = "401" ] || [ "$q_status" = "403" ]; then
+            if grep -qi 'peer' "$scratch/answer.bin" 2>/dev/null; then
+                ok "POST /qns/query answered $q_status from the peer signature gate, which a keyless browser cannot pass: the wire read is a transport finding, as the owner's ruling states"
+            else
+                bad "POST /qns/query answered $q_status without naming the peer gate"
+            fi
+        elif [ "$q_status" = "200" ] && [ -s "$scratch/answer.bin" ]; then
+            printf 'answer\t%s\t%s\t%s\t%s\n' "$scratch/answer.bin" "${pubkey:-00}" "$(date -u +%s)" "$query_name" >"$scratch/ask2.tsv"
+            reading=$("$probe" "$scratch/ask2.tsv" 2>/dev/null | sed -n 's/^ANSWER\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*\t\([a-z_]*\)\t\(.*\)$/\1 \2/p' | head -1)
+            kind=${reading%% *}
+            line=${reading#* }
+            case "$kind" in
+                answer | refused | invalid | untrusted | malformed | transport) ;;
+                *) kind="" ;;
+            esac
+            if [ -z "$kind" ]; then
+                bad "the probe printed no ANSWER row for the node's frame"
+            elif [ "$kind" = "malformed" ]; then
+                bad "the node answered 200 with bytes this crate cannot read as a frame: $line"
+            else
+                ok "the node's answer frame reads as $kind through this crate"
+                if [ -z "$tag" ] || [ "$tag" = "$kind" ]; then
+                    ok "the x-cr8-qns header ($tag) and the frame's own branch ($kind) agree"
+                else
+                    bad "the node's header says $tag while its frame is $kind"
+                fi
+            fi
+        else
+            bad "POST /qns/query answered $q_status with $(wc -c <"$scratch/answer.bin" 2>/dev/null | tr -d ' ') bytes"
+        fi
+    fi
+fi
+
 if [ "$failures" -eq 0 ]; then
     echo "PASS qns live read: $graded cell(s) agree with the running node"
     exit 0

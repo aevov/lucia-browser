@@ -257,113 +257,104 @@ pub struct RecordVerdict {
     /// The codec rule for `record_bad`, the verifier rule for `sig_invalid`, and the signing key for
     /// `untrusted_key`. Dropping this would leave the state string as the only evidence.
     pub detail: Option<String>,
+    /// The signed span's length, and the digest it hashes to under the table's own tag. Both are
+    /// `None` until the bytes have read as a record whose signature slot is the table's width: a
+    /// record refused earlier than that has no span a key was ever applied to.
+    pub span: Option<usize>,
+    pub digest: Option<[u8; 32]>,
 }
 
-/// The record's lifetime, target shape, name and signature, in the reference order.
-pub fn verify_content_record(
-    record_hex: Option<&str>,
-    bytes: &[u8],
+impl RecordVerdict {
+    fn refused(state: State, record: RecordView, detail: Option<String>) -> RecordVerdict {
+        RecordVerdict {
+            state,
+            record,
+            detail,
+            span: None,
+            digest: None,
+        }
+    }
+
+    /// A refusal of something the record itself stated, after its signature was read: the span and
+    /// digest the verification ran on are part of the finding.
+    fn claim(
+        state: State,
+        record: RecordView,
+        span: Option<usize>,
+        digest: Option<[u8; 32]>,
+    ) -> RecordVerdict {
+        RecordVerdict {
+            state,
+            record,
+            detail: None,
+            span,
+            digest,
+        }
+    }
+}
+
+/// The record's signature and key first, then the claims the record makes about itself: its target
+/// kind, its name, its lifetime, and the content it binds.
+///
+/// `cip_of` is the digest the served bytes hash to. `Some` is the HTTP path, where the record has to
+/// authorise those exact bytes; `None` is a read that holds a record and no content yet, which is a
+/// query's answer. `None` skips [`State::NotCip`] and [`State::CipMismatch`] and nothing else, so a
+/// record whose target is a `qik` or an address resolves on the query path, while a record naming a
+/// different content digest still refuses on the path that claims to serve it.
+///
+/// The signature is read before the clock because a stamp is the record's own claim: bytes no pinned
+/// key made are refused as `sig_invalid` or `untrusted_key` rather than being argued about on a
+/// timestamp an attacker chose. `qns-native/src/query.rs:310-326` applies the same precedence, and a
+/// grade that reported "expired" for a foreign signature would describe a forgery as a staleness
+/// problem.
+pub fn verify_record_bytes(
+    raw: &[u8],
     trust: &Trust,
     now: u64,
     name: Option<&str>,
-    digest_hex: Option<&str>,
+    cip_of: Option<&str>,
 ) -> RecordVerdict {
     if trust.is_empty() {
-        return RecordVerdict {
-            state: State::NoTrustAnchor,
-            record: RecordView::unreadable(),
-            detail: None,
-        };
+        return RecordVerdict::refused(State::NoTrustAnchor, RecordView::unreadable(), None);
     }
-    let raw = match record_hex
-        .filter(|h| !h.is_empty())
-        .and_then(|h| hex::decode(h).ok())
-    {
-        Some(r) => r,
-        None => {
-            return RecordVerdict {
-                state: State::RecordNotHex,
-                record: RecordView::unreadable(),
-                detail: None,
-            }
-        }
-    };
-    let (d, l) = match codec::decode_any(&raw) {
+    let (d, l) = match codec::decode_any(raw) {
         Ok(v) => v,
         Err((l, f)) => {
             // Bytes no layout accepts are still described by the first candidate, so the detail
             // stays the rule a v1-shaped defect breaks.
-            let mut record = RecordView::unreadable();
-            record.layout = None;
-            return RecordVerdict {
-                state: State::RecordBad,
-                record,
-                detail: Some(format!("{}:{}", codec_err(&f), l.name)),
-            };
+            return RecordVerdict::refused(
+                State::RecordBad,
+                RecordView::unreadable(),
+                Some(format!("{}:{}", codec_err(&f), l.name)),
+            );
         }
     };
     let mut record = RecordView::read(&d, l);
     let timestamp = record.timestamp.unwrap_or(0);
     let ttl = record.ttl.unwrap_or(0);
-    if timestamp > now.saturating_add(CLOCK_SLACK) {
-        return RecordVerdict {
-            state: State::TimestampAhead,
-            record,
-            detail: None,
-        };
-    }
-    if timestamp.saturating_add(ttl as u64) <= now {
-        return RecordVerdict {
-            state: State::Expired,
-            record,
-            detail: None,
-        };
-    }
-    if record.target_kind != Some("cip") {
-        return RecordVerdict {
-            state: State::NotCip,
-            record,
-            detail: None,
-        };
-    }
-    if let Some(asked) = name {
-        let named = record.name.clone().unwrap_or_default();
-        if named != asked.to_ascii_lowercase() {
-            return RecordVerdict {
-                state: State::NameMismatch,
-                record,
-                detail: None,
-            };
-        }
-    }
     let sig_len = record.sig_len.unwrap_or(0);
     if sig_len == 0 {
-        return RecordVerdict {
-            state: State::RecordUnsigned,
-            record,
-            detail: None,
-        };
+        return RecordVerdict::refused(State::RecordUnsigned, record, None);
     }
     if sig_len != l.signature_len as usize {
-        return RecordVerdict {
-            state: State::SignatureWidth,
-            record,
-            detail: None,
-        };
+        return RecordVerdict::refused(State::SignatureWidth, record, None);
     }
 
     let span = d.signed_span();
     let sig = d.bytes(l, "sig").unwrap_or(&[]);
     let mut detail: Option<String> = None;
     let mut under: Option<[u8; 32]> = None;
+    let mut digest: Option<[u8; 32]> = None;
     for pk in trust.keys() {
         let outcome = schnorr::verify_record_span(span, sig, pk, l.sign_tag);
+        digest = Some(outcome.digest);
         if outcome.ok {
             under = Some(*pk);
             break;
         }
         detail = Some(outcome.why.to_string());
     }
+    let span_len = Some(span.len());
     let key = match under {
         Some(k) => k,
         None => {
@@ -375,12 +366,15 @@ pub fn verify_content_record(
                 let owner_bytes =
                     hex::decode(record.owner.as_deref().unwrap_or_default()).unwrap_or_default();
                 let own = schnorr::verify_record_span(span, sig, &owner_bytes, l.sign_tag);
+                digest = Some(own.digest);
                 if own.ok {
                     let owner = record.owner.clone();
                     return RecordVerdict {
                         state: State::UntrustedKey,
                         record,
                         detail: owner,
+                        span: span_len,
+                        digest,
                     };
                 }
                 detail = Some(own.why.to_string());
@@ -391,25 +385,34 @@ pub fn verify_content_record(
                 state: State::SigInvalid,
                 record,
                 detail,
+                span: span_len,
+                digest,
             };
         }
     };
 
-    let target = digest_hex
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_else(|| {
-            let mut out = String::with_capacity(64);
-            for b in crate::digest(bytes) {
-                out.push_str(&format!("{b:02x}"));
-            }
-            out
-        });
-    if record.target.as_deref() != Some(target.as_str()) {
-        return RecordVerdict {
-            state: State::CipMismatch,
-            record,
-            detail: None,
-        };
+    // Everything below is a claim the record makes about itself, so it is graded only once a pinned
+    // key has signed the bytes making it.
+    if cip_of.is_some() && record.target_kind != Some("cip") {
+        return RecordVerdict::claim(State::NotCip, record, span_len, digest);
+    }
+    if let Some(asked) = name {
+        let named = record.name.clone().unwrap_or_default();
+        if named != asked.to_ascii_lowercase() {
+            return RecordVerdict::claim(State::NameMismatch, record, span_len, digest);
+        }
+    }
+    if timestamp > now.saturating_add(CLOCK_SLACK) {
+        return RecordVerdict::claim(State::TimestampAhead, record, span_len, digest);
+    }
+    if timestamp.saturating_add(ttl as u64) <= now {
+        return RecordVerdict::claim(State::Expired, record, span_len, digest);
+    }
+
+    if let Some(target) = cip_of {
+        if record.target.as_deref() != Some(target) {
+            return RecordVerdict::claim(State::CipMismatch, record, span_len, digest);
+        }
     }
     let key_hex = hex::encode(key);
     record.owner_matches = record.owner.as_deref() == Some(key_hex.as_str());
@@ -418,7 +421,35 @@ pub fn verify_content_record(
         state: State::Trusted,
         record,
         detail: Some("trusted".to_string()),
+        span: span_len,
+        digest,
     }
+}
+
+/// [`verify_record_bytes`] with the record arriving as the hex an `x-cr8-record` header carries, and
+/// the content binding checked against the bytes that were actually fetched.
+pub fn verify_content_record(
+    record_hex: Option<&str>,
+    bytes: &[u8],
+    trust: &Trust,
+    now: u64,
+    name: Option<&str>,
+    digest_hex: Option<&str>,
+) -> RecordVerdict {
+    if trust.is_empty() {
+        return RecordVerdict::refused(State::NoTrustAnchor, RecordView::unreadable(), None);
+    }
+    let raw = match record_hex
+        .filter(|h| !h.is_empty())
+        .and_then(|h| hex::decode(h).ok())
+    {
+        Some(r) => r,
+        None => return RecordVerdict::refused(State::RecordNotHex, RecordView::unreadable(), None),
+    };
+    let target = digest_hex
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| hex::encode(crate::digest(bytes)));
+    verify_record_bytes(&raw, trust, now, name, Some(&target))
 }
 
 /// Everything a grade is built from.

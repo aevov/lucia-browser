@@ -6,7 +6,10 @@
 // codec line both decoders must print, the signed span, the tagged digest, and the BIP-340 verdict
 // under each fixture key. Each `cases[]` entry also carries an `ENC` line, the bytes an encoder given
 // that case must write, which is what grades this crate's encoder against data this crate did not
-// produce. This script drives the Rust probe over those files and diffs the rows.
+// produce. The signed manifest additionally states each key's QIK and the name the records carry, so
+// the same rows grade the querier's resolution: which key a record is trusted under, what its own
+// `ttl` window means at each clock, and what a refusal prints. This script drives the Rust probe over
+// those files and diffs the rows.
 //
 // It is the read that CI cannot run: the schemas and fixtures are not published, so the comparison
 // happens on a maintainer host. `tools/qns-parity-local.sh` is the wrapper that builds the probe and
@@ -20,6 +23,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const WIDTHS = { u8: 1, u16: 2, u32: 4, u64: 8 };
+
+const unhex = (s) => Uint8Array.from({ length: Math.floor(s.length / 2) }, (_, i) =>
+  Number.parseInt(s.slice(i * 2, i * 2 + 2), 16));
+const hexed = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 function fail(message) {
   process.stderr.write(`qns-parity: ${message}\n`);
@@ -258,6 +265,245 @@ for (const c of signed.cases) {
   });
 }
 
+/* ── the query path: a record inside a frame this crate writes ──────────────────── */
+
+// The signed manifest records, per fixture, which key made its signature, and per key its public half
+// and the identifier the mesh knows it by. Those are enough to state what a querier must conclude
+// without asking this crate anything: bytes no pinned key made are untrusted whatever they claim, a
+// record a pinned key did make is judged on the lifetime in its own header, and the name in a refusal
+// is the name the record carries. The clocks come from the span hex the manifest recorded, read at
+// the offsets the schema's field widths add up to, so each row sits on a boundary of that fixture
+// rather than on a number written in this file.
+//
+// The precedence is the mesh querier's (`qns-native/src/query.rs:310-326`): the signature is read
+// before the record's claims, so a forged record that also claims an expired stamp is expected to
+// report `untrusted` here instead of arguing about a timestamp nobody signed.
+//
+// Two columns of the expected answer are the probe's framing rather than the fixture's: it wraps the
+// record in a `qns/answer` frame with `hop_count` 0, so `HOP=0` and `CT=qns/answer` state that frame.
+// `CLOCK_SLACK` is the mesh's stated skew allowance — `qns-native/src/query.rs:49` lets a record be
+// two seconds ahead of the reader's clock and no more, which these two rows place on either side of.
+const CLOCK_SLACK = 2;
+
+const CLOCKS = [
+  ["fresh", (ts, ttl) => ts + 1],
+  ["last-second", (ts, ttl) => ts + ttl - 1],
+  ["expired", (ts, ttl) => ts + ttl],
+  ["within-slack", (ts) => ts - CLOCK_SLACK],
+  ["ahead-of-slack", (ts) => ts - CLOCK_SLACK - 1],
+];
+
+// Each record schema read as a header: the byte offset and width of every fixed field, the offset the
+// bodies start at, and the signature width its own `abi` block states.
+function headerReads(schema, manifest) {
+  const offsets = new Map();
+  let at = 0;
+  let firstBody = null;
+  for (const f of schema.fields) {
+    const w = WIDTHS[f.kind] ?? (f.kind === "fixed" ? f.len ?? schema.abi?.pq_bind_len : undefined);
+    if (w === undefined) {
+      if (firstBody === null) firstBody = f.id;
+      continue;
+    }
+    offsets.set(f.id, { at, w, enum: f.enum });
+    at += w;
+  }
+  if (at !== manifest.header_len) {
+    fail(`${schema.name}: the fixed fields add up to ${at} header bytes and the manifest states ${manifest.header_len}`);
+  }
+  if (firstBody !== "name") {
+    fail(`${schema.name}: the first body is ${firstBody}, so a name is not at the end of the header`);
+  }
+  const sigLen = schema.abi?.register_sig_len;
+  if (sigLen === undefined) fail(`${schema.name}: the schema states no signature width`);
+  return { offsets, bodyAt: at, sigLen, name: schema.name };
+}
+
+const recordReads = new Map();
+for (const s of sets) {
+  if (!s.schema.fields.some((f) => f.id === "name_len")) continue;
+  recordReads.set(s.schema.name, headerReads(s.schema, s.manifest));
+}
+if (recordReads.size === 0) fail("no record schema in the fixture sets, so a query row has no header to read");
+
+function readRecordSpan(layout, spanHex) {
+  const r = recordReads.get(layout);
+  if (!r) fail(`the signed manifest names layout ${layout}, which no fixture set's schema carries`);
+  const span = unhex(spanHex);
+  if (span.length * 2 !== spanHex.length) fail(`${layout}: the span hex has an odd length`);
+  const num = (id) => {
+    const o = r.offsets.get(id);
+    if (!o) fail(`${layout}: the schema states no ${id} field`);
+    if (o.at + o.w > span.length) {
+      fail(`${layout}: ${id} at ${o.at} runs past the ${span.length}-byte span the manifest recorded`);
+    }
+    let v = 0n;
+    for (let i = o.w - 1; i >= 0; i -= 1) v = v * 256n + BigInt(span[o.at + i]);
+    return Number(v);
+  };
+  let cur = r.bodyAt;
+  const take = (id, len) => {
+    if (cur + len > span.length) {
+      fail(`${layout}: ${id} of ${len} bytes at ${cur} runs past the ${span.length}-byte span`);
+    }
+    const b = span.slice(cur, cur + len);
+    cur += len;
+    return b;
+  };
+  const name = take("name", num("name_len"));
+  const target = take("target", num("target_len"));
+  const owner = take("owner", num("owner_len"));
+  const kind = r.offsets.get("target_kind");
+  const kindName = kind?.enum?.[span[kind.at]];
+  if (typeof kindName !== "string") {
+    fail(`${layout}: target_kind ${span[kind?.at]} is not one of the enum the schema lists`);
+  }
+  const pq = r.offsets.get("pq_bind");
+  return {
+    name: Buffer.from(name).toString("utf8"),
+    nameHex: hexed(name),
+    target: hexed(target),
+    owner: hexed(owner),
+    targetKind: kindName,
+    pqBind: pq ? hexed(span.slice(pq.at, pq.at + pq.w)) : null,
+    ttl: num("ttl"),
+    timestamp: num("timestamp"),
+    reads: r,
+  };
+}
+
+const queriedName = signed.record_name;
+if (typeof queriedName !== "string" || !queriedName) {
+  fail("the signed manifest states no record_name, so a query row has no name to ask for");
+}
+
+for (const c of signed.cases) {
+  // The cross-check fixture is the schema generator's own record, and the manifest flags it read-only
+  // because the signer never rewrote it. Its name is not the one the manifest states for a signed
+  // record, so the name the querier would ask for is not an externally recorded value here.
+  if (c.readonly === true) continue;
+  const path = fixturePath(signedDir, c.file);
+  const rec = readRecordSpan(c.layout, c.expect_span_hex);
+  for (const k of verifyKeys) {
+    const pk = signed.keys[k].pubkey;
+    const made = c.expect[k] === "VERIFY OK";
+    for (const [label, clock] of CLOCKS) {
+      const now = clock(rec.timestamp, rec.ttl);
+      commands.push(["query", path, pk, String(now), queriedName]);
+      rows.push(queryRow(`${c.file}:${k}:${label}`, path, pk, now, c, rec, k, made, queriedName));
+    }
+    // A validly signed record for one name, asked for another. The manifest states the name the record
+    // carries; the asked-for string is this instrument's input, built from it so a row cannot ask for
+    // the name it is graded to return.
+    const asked = `${queriedName}x`;
+    const now = CLOCKS[0][1](rec.timestamp, rec.ttl);
+    commands.push(["query", path, pk, String(now), asked]);
+    rows.push(queryRow(`${c.file}:${k}:wrong-name`, path, pk, now, c, rec, k, made, asked));
+  }
+}
+
+// The expected reading of one row, in the order the querier applies the rules: the signature slot the
+// header states, whether a pinned key made the bytes, then the record's own claims.
+function queryRow(label, path, pk, now, c, rec, k, made, asked) {
+  const probeKey = `QUERY\t${path}\t${pk}\t${now}\t${asked}`;
+  const line = (expected) => ({ name: `query:${label}`, probeKey, flat: 6, expected });
+  const kind = (expected) => ({ name: `query:${label}`, probeKey, at: 5, expected });
+  if (c.sig_len_field === 0) return line("QUERY ERR untrusted record is unsigned");
+  if (c.sig_len_field !== rec.reads.sigLen) {
+    return line(`QUERY ERR untrusted signature field is ${c.sig_len_field} bytes`);
+  }
+  // The verifier's reason token is this crate's own wording, so an unverified record is graded on which
+  // state the querier settled on rather than on how it phrased it.
+  if (!made) return kind("untrusted");
+  const expiresAt = rec.timestamp + rec.ttl;
+  if (now >= expiresAt) return line(`QUERY ERR invalid record expired at ${expiresAt}`);
+  if (now < rec.timestamp - CLOCK_SLACK) {
+    return line(`QUERY ERR invalid timestamp ${rec.timestamp} is ahead of ${now}`);
+  }
+  if (rec.name !== asked) {
+    return line(`QUERY ERR invalid record names ${rec.name}, queried ${asked}`);
+  }
+  const qik = signed.keys[k].qik;
+  if (typeof qik !== "string") fail(`the manifest states no qik for key ${k}`);
+  return line(
+    [
+      "QUERY OK",
+      `NAME=${rec.name}`,
+      `SPAN=${c.expect_span}`,
+      `DIGEST=${c.expect_digest}`,
+      `TTL=${rec.ttl}`,
+      `TIMESTAMP=${rec.timestamp}`,
+      `AGE=${now - rec.timestamp}`,
+      `TARGETKIND=${rec.targetKind}`,
+      `TARGET=${rec.target}`,
+      `OWNER=${rec.owner}`,
+      `KEY=${pk}`,
+      `QIKMATCH=${rec.target === qik ? "yes" : "no"}`,
+      "HOP=0",
+      "CT=qns/answer",
+      `LAYOUT=${c.layout}`,
+      `PQBIND=${rec.pqBind ?? "none"}`,
+    ].join(" "),
+  );
+}
+
+// The identifier derivation, graded directly against the manifest's recorded value for every key it
+// lists, including the one it marks as refusing to sign.
+for (const [k, entry] of Object.entries(signed.keys)) {
+  if (!entry?.pubkey || !entry?.qik) fail(`key ${k} states no pubkey/qik pair to compare`);
+  commands.push(["qik", entry.pubkey]);
+  rows.push({
+    name: `qik:${k}`,
+    expected: entry.qik,
+    probeKey: `QIK\t${entry.pubkey}`,
+    at: 2,
+  });
+}
+
+/* ── the querier over frames this crate did not write ───────────────────────────── */
+
+// The `answer` command reads a file's bytes as the frame that arrived, with no framing step, so these
+// rows grade the querier on the generator's frames rather than on this crate's own builder. Each
+// expectation is the recorded codec line or the recorded `content_type` body: a frame that does not
+// decode is refused as that rule, and a frame that decodes but carries some other media type is
+// refused as not a name answer. A published frame whose content type ever becomes one of the two the
+// querier accepts would need its record bodies derived here as well, so the row states that as an
+// abort rather than as silence.
+{
+  const frame = sets.find((s) => s.label === "frame");
+  if (!frame) fail("no frame fixture set, so the querier has no foreign frames to read");
+  const anchorKey = signed.keys[verifyKeys[0]]?.pubkey;
+  if (!anchorKey) fail("no fixture key carries a pubkey, so a frame row has nothing to pin");
+  for (const f of frame.manifest.fixtures) {
+    const path = fixturePath(frame.dir, f.file);
+    commands.push(["answer", path, anchorKey, "0", queriedName]);
+    const probeKey = `ANSWER\t${path}`;
+    const name = `answer:${f.file}`;
+    const [outcome, , rule, field] = f.ok_line.split(" ");
+    if (outcome !== "OK") {
+      if (outcome !== "ERR") fail(`${f.file}: the recorded line names neither OK nor ERR`);
+      rows.push({ name, probeKey, flat: 6, expected: `QUERY ERR malformed frame: ${rule}` });
+      continue;
+    }
+    const fields = Object.fromEntries(
+      f.ok_line.split(";").slice(1).map((kv) => {
+        const i = kv.indexOf("=");
+        return [kv.slice(0, i), kv.slice(i + 1)];
+      }),
+    );
+    const ct = Buffer.from(fields.content_type ?? "", "hex").toString("utf8");
+    if (ct === "qns/answer" || ct === "qns/refused") {
+      fail(`${f.file}: a frame the querier accepts is now published, and its record bodies are not derived here`);
+    }
+    rows.push({
+      name,
+      probeKey,
+      flat: 6,
+      expected: `QUERY ERR malformed content_type is ${ct}, not qns/answer or qns/refused`,
+    });
+  }
+}
+
 /* ── run the probe ─────────────────────────────────────────────────────────────── */
 
 const dir = mkdtempSync(join(tmpdir(), "lucia-qns-parity."));
@@ -270,10 +516,13 @@ const probeOut = execFileSync(opt.probe, [script], {
 rmSync(dir, { recursive: true, force: true });
 
 const printed = new Map();
+// A printed row is found by the columns that identify it: `verify` and `query` echo their key, `query`
+// also its clock, and the rest are identified by their command and file.
+const KEY_COLUMNS = { VERIFY: 3, QUERY: 5 };
 for (const line of probeOut.split("\n")) {
   if (!line.trim()) continue;
   const parts = line.split("\t");
-  const key = parts.slice(0, parts[0] === "VERIFY" ? 3 : 2).join("\t");
+  const key = parts.slice(0, KEY_COLUMNS[parts[0]] ?? 2).join("\t");
   printed.set(key, parts);
 }
 
@@ -321,6 +570,10 @@ for (const row of rows) {
     const f = parts.slice(3);
     const sigLen = sigLenRead.get(`SPAN\t${row.probeKey.split("\t")[1]}`) ?? row.sigLenField;
     got = contractVerdict(f[0], sigLen);
+  } else if (row.at !== undefined) {
+    // QUERY rows that state only which rule the querier settled on: the refusal's wording after it is
+    // this crate's, and the rule it hit is the thing under test.
+    got = parts[row.at];
   } else if (row.flat !== undefined) {
     // ROUNDTRIP <path> ENC <table> <len> <hex> <equal|different> <line>, and the two rows that report
     // `ERR unsigned_table <table>`. The probe separates these columns with tabs; the manifest states

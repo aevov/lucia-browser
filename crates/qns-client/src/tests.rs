@@ -2174,3 +2174,435 @@ fn the_three_layers_agree_on_one_signed_record() {
         "the record binds the digest the grader computed"
     );
 }
+
+/* ── query: the frame, the record inside it, and the resolution ─────────────────── */
+
+/// `qns-native/src/query.rs:310-326` reads a record's signature before its claims, and the trust set a
+/// query grades against holds the one key the operator pinned.
+fn one_key() -> Trust {
+    Trust::from_keys(vec![pub_x(&sk(3))])
+}
+
+fn answer_of(record: &[u8], now: u64) -> Vec<u8> {
+    crate::query::build_answer(record, &crate::query::ZERO32, &crate::query::ZERO32, 0, now)
+        .expect("a record fits in an answer frame")
+}
+
+#[test]
+fn the_querier_derives_the_identifier_the_mesh_uses() {
+    let pk = unhex(V0_PUBKEY);
+    let expected = "7c79f3071e28344e8153bf6c73c294ebe3754aec4e2cb8cb4471b2f44cb5f22d";
+    assert_eq!(
+        crate::query::qik_hex(pk.as_slice().try_into().unwrap()),
+        expected,
+        "the QIK of BIP-340 vector 0's public key, hashed outside this crate"
+    );
+    let anchor: [u8; 32] = pk.as_slice().try_into().unwrap();
+    assert_eq!(
+        crate::query::qik(&anchor),
+        crate::digest(&anchor),
+        "the identifier is the plain digest, not a tagged one"
+    );
+    assert_ne!(
+        hexed(&crate::query::qik(&anchor)),
+        hexed(&tagged_hash(SCHNORR_TAG, &anchor)),
+        "the verification domain and the identifier domain differ"
+    );
+}
+
+#[test]
+fn a_query_frame_carries_the_name_and_no_frame_signature() {
+    let from = [9u8; 32];
+    let to = [7u8; 32];
+    let frame = crate::query::build_query(NAME, &from, &to, 3, 1_795_737_650).unwrap();
+    let d =
+        codec::decode(&layout::FRAME_V2, &frame).expect("the frame this crate writes reads back");
+    assert_eq!(d.value(&layout::FRAME_V2, "version"), Some(2));
+    assert_eq!(
+        d.value(&layout::FRAME_V2, "ttl"),
+        Some(crate::query::FRAME_TTL),
+        "a query carries the frame's own lifetime, not the record's"
+    );
+    assert_eq!(d.value(&layout::FRAME_V2, "hop_count"), Some(3));
+    assert_eq!(
+        d.value(&layout::FRAME_V2, "created_at"),
+        Some(1_795_737_650)
+    );
+    assert_eq!(
+        d.value(&layout::FRAME_V2, "compression"),
+        Some(0),
+        "raw is the value the table lists first"
+    );
+    assert_eq!(
+        d.bytes(&layout::FRAME_V2, "content_type"),
+        Some(crate::query::CT_QUERY.as_bytes())
+    );
+    assert_eq!(
+        d.bytes(&layout::FRAME_V2, "payload"),
+        Some(NAME.as_bytes()),
+        "the name a query asks for is the payload"
+    );
+    assert_eq!(d.bytes(&layout::FRAME_V2, "from"), Some(&from[..]));
+    assert_eq!(d.bytes(&layout::FRAME_V2, "to"), Some(&to[..]));
+    assert_eq!(d.bytes(&layout::FRAME_V2, "id").unwrap().len(), 0);
+    assert_eq!(d.bytes(&layout::FRAME_V2, "sig").unwrap().len(), 0);
+    assert_eq!(
+        crate::query::frame_branch(&frame),
+        Some("query"),
+        "and the branch read back is the one written"
+    );
+}
+
+#[test]
+fn a_builder_refuses_a_name_over_the_payload_ceiling() {
+    let long = "x".repeat(4097);
+    let e = crate::query::build_query(&long, &crate::query::ZERO32, &crate::query::ZERO32, 0, 0)
+        .expect_err("a name longer than the frame's payload ceiling is not a query");
+    assert_eq!(
+        e, "length_max at payload",
+        "the refusal names the rule and the body whose derived length broke its ceiling"
+    );
+    let ok = "x".repeat(4096);
+    assert!(
+        crate::query::build_query(&ok, &crate::query::ZERO32, &crate::query::ZERO32, 0, 0).is_ok()
+    );
+}
+
+#[test]
+fn an_answer_frame_resolves_to_the_record_inside_it() {
+    let now = now_in_window();
+    let record = signed_record(Spec::new(NAME, 2, &crate::digest(b"index"), &[]), &sk(3));
+    let frame = answer_of(&record, now);
+    let res = crate::query::interpret(NAME, &frame, &one_key(), now);
+    let a = match &res {
+        crate::query::Resolution::Answered(a) => a,
+        other => panic!(
+            "a record the pinned key signed answers, got {}",
+            other.kind()
+        ),
+    };
+    assert_eq!(a.name, NAME);
+    assert_eq!(
+        a.record, record,
+        "the answer carries the bytes as the frame had them"
+    );
+    assert_eq!(a.frame_len, frame.len());
+    assert_eq!(a.layout, "qns_record_v1");
+    assert_eq!(a.ttl, TTL as u64);
+    assert_eq!(a.timestamp, TS as u64);
+    assert_eq!(a.age, now as i64 - TS as i64);
+    assert_eq!(a.target_kind, "cip");
+    assert_eq!(a.target, crate::digest_hex(b"index"));
+    assert_eq!(a.owner, hexed(OWNER));
+    assert_eq!(a.key, hexed(&pub_x(&sk(3))));
+    assert!(
+        !a.qik_matches,
+        "a content record does not name its publisher"
+    );
+    assert_eq!(a.hop_count, 0);
+    assert_eq!(a.pq_bind, None);
+    let span = {
+        let d = codec::decode(&RECORD_V1, &record).unwrap();
+        d.signed_span().to_vec()
+    };
+    assert_eq!(a.span, span.len());
+    assert_eq!(
+        hexed(&a.digest),
+        hexed(&qns_record_digest(&span, SIGN_TAG)),
+        "the digest the answer reports is the one the signature covers"
+    );
+    assert_eq!(a.remaining(now), (TS + TTL) as u64 - now);
+    assert_eq!(a.remaining(TS as u64 + TTL as u64 + 10), 0);
+    assert_eq!(
+        res.line(),
+        format!(
+            "QUERY OK NAME={NAME} SPAN={} DIGEST={} TTL={TTL} TIMESTAMP={TS} AGE={} TARGETKIND=cip TARGET={} OWNER={} KEY={} QIKMATCH=no HOP=0 CT=qns/answer LAYOUT=qns_record_v1 PQBIND=none",
+            a.span,
+            hexed(&a.digest),
+            a.age,
+            a.target,
+            a.owner,
+            a.key
+        ),
+        "one line states the whole read"
+    );
+}
+
+#[test]
+fn a_refusal_frame_keeps_the_nodes_reason() {
+    let now = now_in_window();
+    let f = crate::query::build_frame(&crate::query::Frame {
+        content_type: crate::query::CT_REFUSED,
+        payload: b"no such name",
+        from: &crate::query::ZERO32,
+        to: &crate::query::ZERO32,
+        ttl: crate::query::FRAME_TTL,
+        hop_count: 1,
+        created_at: now,
+    })
+    .unwrap();
+    assert_eq!(crate::query::frame_branch(&f), Some("refused"));
+    let res = crate::query::interpret(NAME, &f, &one_key(), now);
+    assert!(
+        matches!(&res, crate::query::Resolution::Refused(r) if r == "no such name"),
+        "the node's reason is repeated verbatim: {}",
+        res.detail()
+    );
+    assert_eq!(res.kind(), "refused");
+    assert_eq!(res.line(), "QUERY ERR refused no such name");
+
+    let empty = crate::query::build_frame(&crate::query::Frame {
+        content_type: crate::query::CT_REFUSED,
+        payload: &[],
+        from: &crate::query::ZERO32,
+        to: &crate::query::ZERO32,
+        ttl: crate::query::FRAME_TTL,
+        hop_count: 0,
+        created_at: now,
+    })
+    .unwrap();
+    assert_eq!(
+        crate::query::interpret(NAME, &empty, &one_key(), now).line(),
+        "QUERY ERR refused unnamed"
+    );
+}
+
+#[test]
+fn bytes_that_are_not_an_answer_frame_are_reported_as_malformed() {
+    let now = now_in_window();
+    let res = crate::query::interpret(NAME, b"not a frame at all", &one_key(), now);
+    assert_eq!(res.kind(), "malformed");
+    assert!(
+        res.detail().starts_with("frame: "),
+        "the codec rule that refused is in the message: {}",
+        res.detail()
+    );
+
+    let other = crate::query::build_frame(&crate::query::Frame {
+        content_type: crate::query::CT_QUERY,
+        payload: NAME.as_bytes(),
+        from: &crate::query::ZERO32,
+        to: &crate::query::ZERO32,
+        ttl: crate::query::FRAME_TTL,
+        hop_count: 0,
+        created_at: now,
+    })
+    .unwrap();
+    assert_eq!(
+        crate::query::interpret(NAME, &other, &one_key(), now).line(),
+        "QUERY ERR malformed content_type is qns/query, not qns/answer or qns/refused",
+        "a query is not an answer, even framed correctly"
+    );
+
+    let bare = answer_of(&[], now);
+    assert_eq!(
+        crate::query::interpret(NAME, &bare, &one_key(), now).line(),
+        "QUERY ERR malformed answer frame carries no record bytes"
+    );
+
+    let no_anchor = crate::query::interpret(NAME, &bare, &Trust::empty(), now);
+    assert_eq!(
+        no_anchor.kind(),
+        "malformed",
+        "an empty trust set does not turn a frameless answer into a trust finding"
+    );
+}
+
+#[test]
+fn a_record_no_pinned_key_made_is_untrusted_before_it_is_argued_with() {
+    let now = now_in_window();
+    let target = crate::digest(b"index");
+    let foreign = signed_record(Spec::new(NAME, 2, &target, &[]), &sk(5));
+    let res = crate::query::interpret(NAME, &answer_of(&foreign, now), &one_key(), now);
+    assert_eq!(res.kind(), "untrusted");
+    assert!(res.detail().starts_with("no pinned key made these bytes"));
+
+    // The record's own claims are not read until a pinned key has signed them, so an expired,
+    // mis-named forgery is reported as the forgery it is rather than as a staleness problem.
+    let mut stale = Spec::new("elsewhere.q", 2, &target, &[]);
+    stale.ts = TS / 2;
+    let forged = signed_record(stale, &sk(5));
+    let res = crate::query::interpret(NAME, &answer_of(&forged, now), &one_key(), now);
+    assert_eq!(
+        res.kind(),
+        "untrusted",
+        "a foreign signature outranks the clock: {}",
+        res.line()
+    );
+
+    let unsigned = build(&Spec::new(NAME, 2, &target, &[]));
+    assert_eq!(
+        crate::query::interpret(NAME, &answer_of(&unsigned, now), &one_key(), now).line(),
+        "QUERY ERR untrusted record is unsigned"
+    );
+
+    let pattern = unhex(SIG_PATTERN);
+    let narrow = build(&Spec {
+        sig: &pattern[..32],
+        ..Spec::new(NAME, 2, &target, &[])
+    });
+    assert_eq!(
+        crate::query::interpret(NAME, &answer_of(&narrow, now), &one_key(), now).line(),
+        "QUERY ERR untrusted signature field is 32 bytes"
+    );
+
+    // A real signature by a key nobody pinned, stated as that key in the record's own owner body.
+    let foreign_owner = pub_x(&sk(5)).to_vec();
+    let mut spec = Spec::new(NAME, 2, &target, &[]);
+    spec.owner = &foreign_owner;
+    let elsewhere = signed_record(spec, &sk(5));
+    let res = crate::query::interpret(NAME, &answer_of(&elsewhere, now), &one_key(), now);
+    assert_eq!(res.kind(), "untrusted");
+    assert_eq!(
+        res.detail(),
+        format!(
+            "signature belongs to another key: {}",
+            hexed(&foreign_owner)
+        ),
+        "an owner that is a key is asked, and the answer is the owner"
+    );
+}
+
+#[test]
+fn the_querier_refuses_at_the_records_own_lifetime_boundary() {
+    let target = crate::digest(b"index");
+    let record = signed_record(Spec::new(NAME, 2, &target, &[]), &sk(3));
+    let end = TS as u64 + TTL as u64;
+    for (now, want) in [
+        (TS as u64 - 2, "answer"),
+        (TS as u64 + 1, "answer"),
+        (end - 1, "answer"),
+        (end, "invalid"),
+        (end + 1, "invalid"),
+        (TS as u64 - 3, "invalid"),
+    ] {
+        let res = crate::query::interpret(NAME, &answer_of(&record, now), &one_key(), now);
+        assert_eq!(
+            res.kind(),
+            want,
+            "the querier at clock {now}: {}",
+            res.line()
+        );
+    }
+    assert_eq!(
+        crate::query::interpret(NAME, &answer_of(&record, end), &one_key(), end).line(),
+        format!("QUERY ERR invalid record expired at {end}"),
+        "the last second of a ttl is fresh and the second after it is not"
+    );
+    assert_eq!(
+        crate::query::interpret(
+            NAME,
+            &answer_of(&record, TS as u64 - 3),
+            &one_key(),
+            TS as u64 - 3
+        )
+        .line(),
+        format!(
+            "QUERY ERR invalid timestamp {TS} is ahead of {}",
+            TS as u64 - 3
+        ),
+        "two seconds of skew is believed and three is not"
+    );
+}
+
+#[test]
+fn a_queried_name_that_does_not_match_the_record_is_invalid() {
+    let now = now_in_window();
+    let target = crate::digest(b"index");
+    let record = signed_record(Spec::new(NAME, 2, &target, &[]), &sk(3));
+    let res = crate::query::interpret("other.q", &answer_of(&record, now), &one_key(), now);
+    assert_eq!(
+        res.line(),
+        format!("QUERY ERR invalid record names {NAME}, queried other.q"),
+        "the record was signed honestly and still is not the answer to this question"
+    );
+    assert_eq!(
+        crate::query::interpret(NAME, &answer_of(&record, now), &one_key(), now).kind(),
+        "answer",
+        "the same bytes do answer the name they carry"
+    );
+}
+
+#[test]
+fn a_record_targeting_the_pinned_key_reports_a_matching_identifier() {
+    let now = now_in_window();
+    let key = pub_x(&sk(3));
+    let target = crate::query::qik(&key);
+    let record = signed_record(Spec::new(NAME, 3, &target, &[]), &sk(3));
+    let res = crate::query::interpret(NAME, &answer_of(&record, now), &one_key(), now);
+    let a = match &res {
+        crate::query::Resolution::Answered(a) => a,
+        other => panic!(
+            "a qik record the pinned key signed answers, got {}",
+            other.kind()
+        ),
+    };
+    assert_eq!(a.target_kind, "qik");
+    assert!(
+        a.qik_matches,
+        "the target is the identifier of the key that signed: {}",
+        res.line()
+    );
+    assert!(res.line().contains("QIKMATCH=yes"));
+
+    // The same record read by a browser that pinned a different key is not trusted at all, which is
+    // the rotation case: a node keeps answering and the reader stops believing it.
+    let other = Trust::from_keys(vec![pub_x(&sk(7))]);
+    assert_eq!(
+        crate::query::interpret(NAME, &answer_of(&record, now), &other, now).kind(),
+        "untrusted"
+    );
+}
+
+#[test]
+fn a_v2_answer_reports_its_commitment_and_the_frame_table_still_signs_nothing() {
+    let now = now_in_window();
+    let bind = [7u8; 32];
+    let target = crate::digest(b"index");
+    let mut spec = Spec::new(NAME, 2, &target, &[]);
+    spec.version = 2;
+    spec.pq_bind = Some(&bind);
+    let record = signed_record(spec, &sk(3));
+    let res = crate::query::interpret(NAME, &answer_of(&record, now), &one_key(), now);
+    let a = match &res {
+        crate::query::Resolution::Answered(a) => a,
+        other => panic!("a v2 answer resolves, got {}", other.kind()),
+    };
+    assert_eq!(a.layout, "qns_record_v2");
+    assert_eq!(a.pq_bind.as_deref(), Some(hexed(&bind).as_str()));
+    assert!(res.line().contains(&format!("PQBIND={}", hexed(&bind))));
+
+    // The frame that carried it has no digest domain, so a caller that asks the frame table for the
+    // span it signed is refused by name rather than handed a hash.
+    let _ = codec::decode(&layout::FRAME_V2, &answer_of(&record, now)).unwrap();
+    assert!(
+        !layout::FRAME_V2.is_signed(),
+        "the frame table still states no digest domain"
+    );
+}
+
+#[test]
+fn a_nodes_header_that_disagrees_with_its_frame_is_named() {
+    assert!(crate::query::tag_agrees_with_frame(
+        Some("answer"),
+        Some("answer")
+    ));
+    assert!(crate::query::tag_agrees_with_frame(
+        Some("refused"),
+        Some("refused")
+    ));
+    assert!(crate::query::tag_agrees_with_frame(None, Some("answer")));
+    assert!(crate::query::tag_agrees_with_frame(Some("answer"), None));
+    assert!(
+        !crate::query::tag_agrees_with_frame(Some("answer"), Some("refused")),
+        "a node that says one thing in its header and another in its frame is not agreed with"
+    );
+    assert!(!crate::query::tag_agrees_with_frame(
+        Some("no_answer"),
+        Some("answer")
+    ));
+    assert_eq!(crate::query::frame_branch(b"junk"), None);
+    assert_eq!(crate::query::QUERY_PATH, "/qns/query");
+    assert_eq!(crate::query::QNS_HEADER, "x-cr8-qns");
+    assert_eq!(crate::query::QNS_REASON_HEADER, "x-cr8-qns-reason");
+}

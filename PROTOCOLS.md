@@ -155,11 +155,41 @@ answers with the rule it hit — `signature_not_64_bytes`, `x_mismatch`, `odd_y`
 `point_at_infinity` and the rest — because the page has to distinguish a signature
 some other pinned key really made from bytes no key made at all.
 
+`crates/qns-client/src/query.rs` puts that frame to use. It writes a frame
+whose `content_type` is `qns/query`, whose `to` body is the name
+asked for, and whose `id` and `sig` bodies are empty; it writes a `qns/answer`
+frame around a record too, which is what lets the parity instrument put a fixture
+record in front of the querier instead of only in front of the codec. A node names
+a publishing key by its QIK: the plain SHA-256 of the 32-byte x-only public key,
+the same derivation `user/httq.c:42-44` uses and the same value the running node's
+advertisement carries under `key.qik`. `qik` implements it, so an operator pins a
+key and the identifier follows.
+
+`interpret` grades what comes back in the order the mesh's querier checks in
+(`qns-native/src/query.rs:310-326`): the signature against the pinned keys, then
+the name, then a timestamp ahead of the clock by more than two seconds, then
+expiry, then the content binding. The order is deliberate. A stamp,
+a name and a target are claims the record makes about itself, so bytes no pinned
+key signed never reach them: `untrusted` is reported rather than `expired`, and a
+refusal page does not argue with a forgery. `trust::verify_record_bytes` applies
+the same order to a record that arrives by another route, and a `RecordVerdict`
+carries the span and digest a claim was graded on, since a claim is made about
+bytes a key was applied to.
+
+`resolve_at` runs the whole exchange and adds one check of its own: it compares
+the node's `x-cr8-qns` header with the branch the frame body takes, and reports a
+disagreement as `invalid` naming both, because a header that does not match its
+body is a finding about the node. On this host the exchange does not complete.
+`POST /qns/query` answers 401 from the `cr8-peer-v1` gate, which requires a peer
+signature a browser that holds no key does not have, so the route to a name is the
+forwarder on `127.0.0.1:47833` and not the node's query endpoint.
+
 ### 6.1 Who holds the key
 
 Lucia holds no signing key, by the owner's ruling of 2026-12-14. The operator's
 node holds the private half and publishes records; the browser verifies them
-against a public key it pins. The consequences are both accepted:
+against a public key it pins. The consequences are accepted, and all three are
+measured:
 
 1. A `.q` name resolves only where the node's local forwarder is running, because
    the browser does not ask the mesh directly. The forwarder answers on
@@ -167,8 +197,13 @@ against a public key it pins. The consequences are both accepted:
 2. With no pinned key the best grade available is `digest`: the bytes match what
    one gateway said it would serve, and nothing more. That is a state the page
    reports, not a fallback that reads as trust.
+3. With no signing key the browser cannot use the node's own `POST /qns/query`
+   either: that endpoint sits behind the mesh's peer signature gate and answers
+   401 to an unsigned frame. The query path in `query.rs` is complete and tested
+   against fixtures, and its first live use needs a peer identity the operator
+   supplies, which is what the forwarder already holds.
 
-### 6.2 Checking this codec against the mesh's
+### 6.2 Checking the codec and the querier against the mesh's
 
 `tools/qns-parity-local.sh` runs `crates/qns-client/examples/record-probe.rs` over
 the record fixtures under `specs/qns/` and the frame fixtures under `specs/htq/` in
@@ -179,25 +214,49 @@ line each case records (17 rows, written with every length field zeroed first, s
 what a row grades is the encoder deriving a length from its body rather than
 repeating one the decode half supplied), the signed span, the tagged digest, the
 BIP-340 verdict under each fixture key, and the frame table's `unsigned_table`
-answer to both commands that would consume a digest. It then rebuilds the crate
-once per mutant in `tools/qns-mutate.mjs`, each with one rule broken, and requires
-each break to move rows — a mutant that leaves parity green is a rule the instrument
-cannot see. Measured on this host: 126 rows agree, and the nine breaks move 3, 4, 4,
-4, 4, 17, 17, 25 and 61 rows. Two of them move frame rows: the charset break moves
-2 and the derived-length break moves 5, which is the read that shows the frame set
-is graded rather than merely present. Both scripts read the private checkout, so
-neither runs in CI.
+answer to both commands that would consume a digest.
+
+The query path is graded by 162 further rows, and every expected value in them is
+data the manifests already carry. 144 `query:` rows put each signed record fixture
+in an answer frame and read it back through `interpret` under each fixture key at
+five clocks the record's own `ttl` and `timestamp` fields set — one second after
+issue, the last second before expiry, the expiry second itself, two seconds before
+issue (inside the mesh's clock slack) and three (outside it) — plus one row per
+record and key that asks for a different name. The record's fields come from the
+manifest's recorded span bytes, read at the widths `record.v1.json` and
+`record.v2.json` state, so no clock boundary is a number written in the script.
+Whether a row resolves or reads `untrusted` comes from the manifest's per-key
+verdict. 3 `qik:` rows compare `qik` with the `keys[*].qik` values the signed
+manifest publishes, and 15 `answer:` rows read the generator's own frame fixtures
+through the querier, expecting the codec rule the frame manifest records, or the
+frame's `content_type` body when it decodes.
+
+The same script then rebuilds the crate once per mutant in
+`tools/qns-mutate.mjs`, each with one rule broken, and requires
+each break to move rows — a mutant that leaves the comparison passing is a rule the
+instrument cannot see. Measured on this host: 288 rows agree, and the fourteen
+breaks move 28, 28, 41, 28, 49, 181, 4, 6, 161, 4, 4, 4, 24 and 3 rows. Four of
+those edits land in `trust.rs`'s lifetime and name checks and one in `query.rs`'s
+QIK derivation; the run names their first differing row as
+`query:station-a.bin:A:expired`, `query:station-a.bin:A:within-slack`,
+`query:station-a.bin:A:wrong-name`, `query:station-a.bin:A:fresh` and `qik:A`,
+which is the read showing the query path is graded rather than merely present. Both
+halves of that run read the private checkout, so neither runs in CI.
 
 `tools/qns-live-read.sh` needs no checkout. It reads the running node's
 `GET /qns/records` advertisement and checks every published record against the
 ceilings this crate derives, then asks the forwarder for a name in both request
-shapes. Measured on this host: 28 records, all inside the v1 ceilings, each with
-exactly the signature width between its span and its total length; an origin-form
-request refused with `proxy_not_absolute_form`; a published name forwarded with
-status 200. The one cell that fails is `cache-control: no-store` on the
-advertisement — the node binary on this host is dated 2026-12-03 and that header
-arrived in the mesh's `qns_records.rs` on 2026-12-04, so the deployment is older
-than the contract it is graded against.
+shapes. Measured on this host: 12 cells, 11 of them agreeing. 28 records, all
+inside the v1 ceilings, each with exactly the signature width between its span and
+its total length; an origin-form request refused with `proxy_not_absolute_form`; a
+published name forwarded with status 200; the QIK this crate derives from the
+advertised `key.pubkey` equal to the `key.qik` the same advertisement publishes;
+and `POST /qns/query` answered 401 from the peer signature gate, which is the
+transport finding §6.1's third consequence records. The one cell that fails is
+`cache-control: no-store` on the advertisement — the node binary on this host is
+dated 2026-12-03 and that header arrived in the mesh's `qns_records.rs` on
+2026-12-04, so the deployment is older than the contract it is graded against.
+
 
 ---
 

@@ -8,7 +8,7 @@
 //! what is correct: the probe states what `qns-client` concludes, and the script supplies the
 //! numbers the schema generator recorded.
 //!
-//! Five commands, one per line of the input file:
+//! Nine commands, one per line of the input file:
 //!
 //! * `layout <name>` — the sizes the field table adds up, its digest tag and its signature width.
 //! * `decode <path> [table]` — the codec's own `OK`/`ERR` line. With no table it asks
@@ -26,6 +26,23 @@
 //!   signature body, the layout name, and the tagged digest of the span.
 //! * `verify <path> <pubkey-hex> [table]` — the BIP-340 verdict for that span under that key, with the
 //!   span length and digest the verification ran on.
+//! * `query <path> <pubkey-hex> <now> <name>` — wrap the file's bytes in a `qns/answer` frame this
+//!   crate writes, then read that frame back through `query::interpret` against that one pinned key at
+//!   that clock, asking that name: `QUERY <path> <pubkey-hex> <now> <name> <kind> <line>`. The three
+//!   arguments are echoed so one record file can carry a row per key, per clock and per name asked
+//!   without the rows overwriting each other. It is the one command whose file is a record and not the
+//!   bytes being read, and the one whose expected answer comes from a verdict rather than from a codec
+//!   line, so a row that reports `malformed` says the frame this crate wrote is not the frame the reader
+//!   takes back.
+//! * `qik <pubkey-hex>` — the identifier a key is known by, `QIK <pubkey-hex> <qik-hex>`. This is the
+//!   one command with no file: the input is a public key the fixture manifest states, and the answer is
+//!   the number a record's `target` body carries when it names a publisher rather than a digest.
+//! * `queryframe <name> <created-at>` — build the query frame for that name at that clock and print its
+//!   bytes as hex, `QUERYFRAME <name> <created-at> <hex>`, so a shell cell can put this crate's own
+//!   request on a live node without carrying a second frame encoder.
+//! * `answer <path> <pubkey-hex> <now> <name>` — `interpret` the file's bytes as the frame that arrived,
+//!   with no framing step, printed as `ANSWER <path> <pubkey-hex> <now> <name> <kind> <line>`. This is
+//!   the live read: what the node sent, as this crate's reader takes it.
 //!
 //! `span` and `verify` ask a table to state what it signs, so on a table with no digest domain they
 //! answer `unsigned_table` instead of hashing bytes no key was ever meant to cover. Frame bytes are not
@@ -98,6 +115,45 @@ fn main() {
             .unwrap();
             continue;
         }
+        if kind == "qik" || kind == "queryframe" {
+            if kind == "qik" {
+                let pk_hex = parts.next().unwrap_or("");
+                let anchor: [u8; 32] = match unhex(pk_hex).try_into() {
+                    Ok(k) => k,
+                    Err(_) => {
+                        writeln!(out, "QIK\t{pk_hex}\tkey_not_32_bytes").unwrap();
+                        failures += 1;
+                        continue;
+                    }
+                };
+                writeln!(
+                    out,
+                    "QIK\t{pk_hex}\t{}",
+                    qns_client::query::qik_hex(&anchor)
+                )
+                .unwrap();
+                continue;
+            }
+            // The bytes a querier puts on the wire, printed as hex so a shell cell can POST them to a
+            // running node without a second frame encoder. The name and the clock are echoed because
+            // the row is the record of what was asked.
+            let name = parts.next().unwrap_or("");
+            let now = parts.next().unwrap_or("0").parse::<u64>().unwrap_or(0);
+            match qns_client::query::build_query(
+                name,
+                &qns_client::query::ZERO32,
+                &qns_client::query::ZERO32,
+                0,
+                now,
+            ) {
+                Ok(f) => writeln!(out, "QUERYFRAME\t{name}\t{now}\t{}", hex(&f)).unwrap(),
+                Err(why) => {
+                    writeln!(out, "QUERYFRAME\t{name}\t{now}\tERR\t{why}").unwrap();
+                    failures += 1;
+                }
+            }
+            continue;
+        }
         let path = match parts.next() {
             Some(p) => p,
             None => {
@@ -114,6 +170,60 @@ fn main() {
                 continue;
             }
         };
+        // A `query` row is the one command whose file is not the thing being read: the record inside it
+        // is put in a frame this crate writes, and the verdict is the querier's. An `answer` row is the
+        // same grade over bytes that arrived from elsewhere — the live read's node response — with no
+        // framing step, so what it reports is this crate's reading of someone else's frame. Both take
+        // three arguments: the pinned key, the clock to read the lifetime against, and the name that was
+        // asked for, which the caller takes from the fixture set's manifest or the advertisement rather
+        // than from these bytes.
+        if kind == "query" || kind == "answer" {
+            let pk_hex = parts.next().unwrap_or("");
+            let now = parts.next().unwrap_or("0").parse::<u64>().unwrap_or(0);
+            let name = parts.next().unwrap_or("");
+            let tag = if kind == "answer" { "ANSWER" } else { "QUERY" };
+            let pk = unhex(pk_hex);
+            let anchor: [u8; 32] = match pk.try_into() {
+                Ok(k) => k,
+                Err(_) => {
+                    writeln!(
+                        out,
+                        "{tag}\t{path}\t{pk_hex}\t{now}\t{name}\tkey_not_32_bytes"
+                    )
+                    .unwrap();
+                    failures += 1;
+                    continue;
+                }
+            };
+            let framed = if kind == "answer" {
+                Ok(bytes)
+            } else {
+                qns_client::query::build_answer(
+                    &bytes,
+                    &qns_client::query::ZERO32,
+                    &qns_client::query::ZERO32,
+                    0,
+                    now,
+                )
+            };
+            let res = match framed {
+                Ok(frame) => qns_client::query::interpret(
+                    name,
+                    &frame,
+                    &qns_client::trust::Trust::from_keys(vec![anchor]),
+                    now,
+                ),
+                Err(why) => qns_client::query::Resolution::Malformed(format!("query: {why}")),
+            };
+            writeln!(
+                out,
+                "{tag}\t{path}\t{pk_hex}\t{now}\t{name}\t{}\t{}",
+                res.kind(),
+                res.line().replace('\t', " ")
+            )
+            .unwrap();
+            continue;
+        }
         // A `decode`, `roundtrip` or `span` row may name the table the fixture's generator graded it
         // against, which is not always the table `decode_any` would describe it with: a record no
         // layout accepts is reported by the first candidate, so a version-2 mutant prints a

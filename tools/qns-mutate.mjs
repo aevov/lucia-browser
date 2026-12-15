@@ -5,8 +5,11 @@
 // fail when the crate is wrong? Each named mutant restores a mistake the port has actually made or
 // could make — an affine-scaled point sum, a doubling that subtracts 4C instead of 8C, the BIP-340
 // challenge built in the wrong byte order, a record digest without its tag, a header field at half
-// width, the wrong version discriminator, a trailing-bytes rule that never fires, a charset rule
-// that is skipped. Each is a list of text edits applied to files inside the copy.
+// width, the wrong version discriminator, a trailing-bytes rule that never fires, a charset rule that
+// is skipped, a querier that believes a record one second past its ttl, one that believes a clock two
+// seconds ahead, one that never compares the name it asked for with the name it got, one that applies
+// the HTTP content-binding rule to a name query, and an identifier built as a tagged hash. Each is a
+// list of text edits applied to files inside the copy.
 //
 // A pattern that does not match is an error (exit 3), not a silent no-op: an unapplied mutant that
 // reads as "the instrument caught it" would be a false pass, and one that reads as "it did not"
@@ -78,6 +81,44 @@ const MUTANTS = {
       "src/codec.rs",
       /        if f\.measures >= 0 \{\n            val\[i\] = in_\.p\[f\.measures as usize\]\.len\(\) as u64;/,
       "        if f.measures >= 0 && false {\n            val[i] = in_.p[f.measures as usize].len() as u64;",
+    ],
+  ],
+  // The five rules the querier adds on top of the codec: the instant a record stops being believed,
+  // the skew its clock is allowed, the name the caller asked for, the target kind that belongs to the
+  // HTTP grade only, and the digest a key's identifier is.
+  "expiry-window-open": [
+    [
+      "src/trust.rs",
+      /if timestamp\.saturating_add\(ttl as u64\) <= now \{/,
+      "if timestamp.saturating_add(ttl as u64) < now {",
+    ],
+  ],
+  "clock-slack-zero": [
+    [
+      "src/trust.rs",
+      /if timestamp > now\.saturating_add\(CLOCK_SLACK\) \{/,
+      "if timestamp > now {",
+    ],
+  ],
+  "queried-name-ignored": [
+    [
+      "src/trust.rs",
+      /if named != asked\.to_ascii_lowercase\(\) \{/,
+      "if named != asked.to_ascii_lowercase() && false {",
+    ],
+  ],
+  "target-kind-always-required": [
+    [
+      "src/trust.rs",
+      /if cip_of\.is_some\(\) && record\.target_kind != Some\("cip"\) \{/,
+      'if record.target_kind != Some("cip") {',
+    ],
+  ],
+  "qik-is-a-tagged-hash": [
+    [
+      "src/query.rs",
+      /crate::digest\(pubkey\)/,
+      "crate::schnorr::tagged_hash(crate::schnorr::SCHNORR_TAG, pubkey)",
     ],
   ],
 };
