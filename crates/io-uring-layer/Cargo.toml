@@ -1,0 +1,18 @@
+[package]
+name = "io-uring-layer"
+version = "0.1.0"
+edition = "2021"
+description = "Async file I/O for QuantumFS: io_uring submissions where the kernel allows it, std::fs blocking pool otherwise."
+license = "GPL-3.0-only"
+repository = "https://github.com/aevov/lucia-browser"
+
+[dependencies]
+tokio = { version = "1.35", features = ["rt-multi-thread", "fs", "sync", "time", "macros"] }
+
+[features]
+default = []
+io_uring = ["dep:tokio-uring", "dep:futures"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio-uring = { version = "0.5", optional = true }
+futures = { version = "0.3", optional = true }

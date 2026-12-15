@@ -1,9 +1,11 @@
-use std::sync::Arc;
-use std::collections::HashMap;
-use tokio::sync::RwLock;
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 WPWakanda LLC
+use acl_interpreter::{AclInterpreter, AstNode, Value};
+use quantumfs::{QuantumFS, QuantumState};
 use serde::{Deserialize, Serialize};
-use quantumfs::QuantumFS;
-use acl_interpreter::{AclInterpreter, AstNode};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 /// Nara Runtime - The ACL-native logic engine for cr8OS
 /// Manages script execution, UOE optimization, and draw queue for the painter.
@@ -17,8 +19,19 @@ pub struct NaraRuntime {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub enum DrawCommand {
-    CreateCard { id: String, x: f32, y: f32, color: [f32; 3], resonance: f32 },
-    UpdateCard { id: String, x: f32, y: f32, resonance: f32 },
+    CreateCard {
+        id: String,
+        x: f32,
+        y: f32,
+        color: [f32; 3],
+        resonance: f32,
+    },
+    UpdateCard {
+        id: String,
+        x: f32,
+        y: f32,
+        resonance: f32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +39,7 @@ pub struct ExecutionRecord {
     pub script_hash: u64,
     pub ops_count: usize,
     pub draw_commands_emitted: usize,
+    pub states_persisted: usize,
     pub optimization_applied: bool,
     pub elapsed_ms: f64,
 }
@@ -49,6 +63,12 @@ pub struct ResourcePrediction {
     pub neural_invocations: u32,
     pub estimated_draw_commands: u32,
     pub confidence: f64,
+}
+
+impl Default for UniversalOptimizationEngine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl UniversalOptimizationEngine {
@@ -105,7 +125,11 @@ impl UniversalOptimizationEngine {
                 AstNode::FnDef { body, .. } | AstNode::CircuitDef { body, .. } => {
                     self.count_ops(body, pred);
                 }
-                AstNode::IfExpr { then_body, else_body, .. } => {
+                AstNode::IfExpr {
+                    then_body,
+                    else_body,
+                    ..
+                } => {
                     self.count_ops(then_body, pred);
                     if let Some(eb) = else_body {
                         self.count_ops(eb, pred);
@@ -152,8 +176,16 @@ impl UniversalOptimizationEngine {
             if i + 1 < nodes.len() {
                 // Check for adjacent gates on same target
                 if let (
-                    AstNode::GateApply { target: t1, gate_name: g1, param: p1 },
-                    AstNode::GateApply { target: t2, gate_name: g2, param: p2 },
+                    AstNode::GateApply {
+                        target: t1,
+                        gate_name: g1,
+                        param: p1,
+                    },
+                    AstNode::GateApply {
+                        target: t2,
+                        gate_name: g2,
+                        param: p2,
+                    },
                 ) = (&nodes[i], &nodes[i + 1])
                 {
                     if t1 == t2 && g1 == g2 {
@@ -260,6 +292,60 @@ fn hash_script(script: &str) -> u64 {
     h
 }
 
+/// Every target a program declares a state on, in source order, descending into
+/// function bodies, circuit bodies and both branches of an `if`.
+fn collect_superpositions(program: &[AstNode], out: &mut Vec<(String, u8)>) {
+    for node in program {
+        match node {
+            AstNode::Superposition { target, qubits } => out.push((target.clone(), *qubits)),
+            AstNode::FnDef { body, .. } | AstNode::CircuitDef { body, .. } => {
+                collect_superpositions(body, out)
+            }
+            AstNode::IfExpr {
+                then_body,
+                else_body,
+                ..
+            } => {
+                collect_superpositions(then_body, out);
+                if let Some(body) = else_body {
+                    collect_superpositions(body, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Turn an interpreter value into the record the chunk store takes. A live state
+/// keeps its amplitudes; a measured target is stored as the basis vector it
+/// collapsed onto with the outcome recorded, because that is the state it is in.
+fn persistable_state(qubits: u8, value: &Value) -> Option<QuantumState> {
+    match value {
+        Value::QuditState { amplitudes, .. } => Some(QuantumState {
+            qubit_count: u32::from(qubits),
+            amplitudes: amplitudes.iter().map(|a| (*a, 0.0)).collect(),
+            measurements: None,
+            entanglement: HashMap::new(),
+        }),
+        Value::MeasureResult { collapsed, .. } => {
+            let index = usize::try_from(*collapsed).ok()?;
+            let width = 1usize << u32::from(qubits);
+            if index >= width {
+                return None;
+            }
+            let mut amplitudes = vec![(0.0, 0.0); width];
+            amplitudes[index] = (1.0, 0.0);
+            Some(QuantumState {
+                qubit_count: u32::from(qubits),
+                amplitudes,
+                measurements: Some(vec![u8::try_from(*collapsed).ok()?]),
+                entanglement: HashMap::new(),
+            })
+        }
+        _ => None,
+    }
+}
+
 impl NaraRuntime {
     pub fn new(qfs: Arc<RwLock<QuantumFS>>) -> Self {
         Self {
@@ -283,7 +369,10 @@ impl NaraRuntime {
         let script_hash = hash_script(script);
 
         // 1. Parse via full grammar parser
-        let ast = self.interpreter.parse(script);
+        let ast = self
+            .interpreter
+            .try_parse(script)
+            .map_err(|e| format!("ACL parse error: {e}"))?;
         if ast.is_empty() {
             return Ok("ACL: Empty program".to_string());
         }
@@ -302,17 +391,55 @@ impl NaraRuntime {
         // 3. UOE: Predict next intent for pre-warming
         let next_predictions = self.uoe.predict_next(&ast);
         if !next_predictions.is_empty() {
-            log::info!("[UOE] Strategic planning - predicted next: {:?}", next_predictions);
+            log::info!(
+                "[UOE] Strategic planning - predicted next: {:?}",
+                next_predictions
+            );
         }
 
         // 4. UOE: Optimize AST
         let optimized_ast = self.uoe.optimize(ast, script_hash);
 
         // 5. Execute via interpreter
-        let _result = self.interpreter.execute(&optimized_ast)
+        let _result = self
+            .interpreter
+            .execute(&optimized_ast)
             .map_err(|e| format!("ACL execution error: {}", e))?;
 
-        // 6. Convert interpreter draw commands to painter draw commands
+        // 6. Persist every state the program declared, before taking the storage
+        //    lock. States with equal amplitudes hash to the same chunk, so the store
+        //    can hold fewer chunks than the counter below reports.
+        let mut declared: Vec<(String, u8)> = Vec::new();
+        collect_superpositions(&optimized_ast, &mut declared);
+        let variables = self.interpreter.get_variables();
+        let states: Vec<QuantumState> = declared
+            .iter()
+            .filter_map(|(target, qubits)| {
+                variables
+                    .get(target)
+                    .and_then(|value| persistable_state(*qubits, value))
+            })
+            .collect();
+        let declared_count = states.len();
+        let mut chunks_stored = 0usize;
+        {
+            let mut qfs = self.qfs.write().await;
+            for state in &states {
+                match qfs.store_state(state).await {
+                    Ok(id) => {
+                        chunks_stored += 1;
+                        log::debug!("[Nara] persisted state as chunk {:x?}", &id[..8]);
+                    }
+                    Err(e) => {
+                        return Err(format!(
+                            "ACL state could not be stored: {e} ({chunks_stored} of {declared_count} written)"
+                        ));
+                    }
+                }
+            }
+        }
+
+        // 7. Convert interpreter draw commands to painter draw commands
         let draw_cmds = self.interpreter.take_draw_commands();
         let draw_count = draw_cmds.len();
 
@@ -364,19 +491,21 @@ impl NaraRuntime {
 
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
 
-        // 7. Log execution record
+        // 8. Log execution record
         self.execution_log.push(ExecutionRecord {
             script_hash,
             ops_count: optimized_ast.len(),
             draw_commands_emitted: draw_count,
+            states_persisted: chunks_stored,
             optimization_applied: true,
             elapsed_ms: elapsed,
         });
 
         let result_str = format!(
-            "ACL OK: {} ops, {} draw commands, {:.1}ms (UOE pass #{})",
+            "ACL OK: {} ops, {} draw commands, {} states stored, {:.1}ms (UOE pass #{})",
             optimized_ast.len(),
             draw_count,
+            chunks_stored,
             elapsed,
             self.uoe.get_stats().total_passes
         );
@@ -393,5 +522,360 @@ impl NaraRuntime {
     /// Get execution history
     pub fn get_execution_log(&self) -> &[ExecutionRecord] {
         &self.execution_log
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gate(target: &str, name: &str, param: Option<f64>) -> AstNode {
+        AstNode::GateApply {
+            target: target.to_string(),
+            gate_name: name.to_string(),
+            param,
+        }
+    }
+
+    fn sup(target: &str, qubits: u8) -> AstNode {
+        AstNode::Superposition {
+            qubits,
+            target: target.to_string(),
+        }
+    }
+
+    fn measure(target: &str) -> AstNode {
+        AstNode::Measure {
+            target: target.to_string(),
+        }
+    }
+
+    /// A runtime over a QuantumFS rooted at a fresh scratch directory. The caller
+    /// removes the directory when the row finishes.
+    fn runtime() -> (NaraRuntime, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "nara-engine-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0)
+        ));
+        let qfs = Arc::new(RwLock::new(QuantumFS::new(&dir).unwrap()));
+        (NaraRuntime::new(qfs), dir)
+    }
+
+    #[test]
+    fn the_script_hash_is_fnv1a_over_the_source_bytes() {
+        assert_eq!(hash_script(""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(hash_script("a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(hash_script("foobar"), 0x8594_4171_f739_67e8);
+        assert_ne!(hash_script("◬<2> a"), hash_script("◬<3> a"));
+    }
+
+    #[test]
+    fn analysis_counts_operations_inside_nested_bodies() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let program = vec![
+            sup("top", 2),
+            AstNode::FnDef {
+                name: "wrap".to_string(),
+                params: vec![],
+                body: vec![
+                    sup("inner", 3),
+                    gate("inner", "HADAMARD", None),
+                    measure("inner"),
+                ],
+            },
+            AstNode::IfExpr {
+                condition: Box::new(AstNode::IntLit(1)),
+                then_body: vec![AstNode::NeuralInvoke {
+                    target: "brain".to_string(),
+                    network_name: "NARA".to_string(),
+                }],
+                else_body: Some(vec![gate("top", "PHASE", Some(0.5))]),
+            },
+        ];
+        let pred = uoe.analyze(&program);
+        assert_eq!(
+            pred.estimated_qubits, 5,
+            "2 at top level plus 3 in the function body"
+        );
+        assert_eq!(pred.estimated_gates, 2);
+        assert_eq!(pred.estimated_measurements, 1);
+        assert_eq!(pred.neural_invocations, 1);
+        assert_eq!(
+            pred.estimated_draw_commands,
+            pred.estimated_qubits
+                + pred.estimated_gates
+                + pred.estimated_measurements
+                + pred.neural_invocations
+        );
+        assert_eq!(pred.confidence, 0.85);
+    }
+
+    #[test]
+    fn analysis_of_an_empty_program_reports_zero_with_low_confidence() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let pred = uoe.analyze(&[]);
+        assert_eq!(pred.estimated_draw_commands, 0);
+        assert_eq!(pred.confidence, 0.5);
+    }
+
+    #[test]
+    fn adjacent_identical_gates_on_one_target_fuse_and_add_their_params() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let out = uoe.optimize(
+            vec![
+                gate("q", "HADAMARD", Some(1.0)),
+                gate("q", "HADAMARD", Some(2.0)),
+            ],
+            1,
+        );
+        assert_eq!(
+            out,
+            vec![gate("q", "HADAMARD_FUSED", Some(3.0))],
+            "two identical adjacent gates become one fused gate"
+        );
+    }
+
+    #[test]
+    fn gates_that_differ_in_target_gate_or_position_do_not_fuse() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let out = uoe.optimize(
+            vec![
+                gate("q", "HADAMARD", None),
+                gate("r", "HADAMARD", None),
+                gate("q", "PHASE", None),
+                gate("q", "HADAMARD", None),
+                gate("q", "HADAMARD", None),
+            ],
+            2,
+        );
+        assert_eq!(out.len(), 4, "only the final adjacent pair merges");
+        assert_eq!(out[3], gate("q", "HADAMARD_FUSED", None));
+    }
+
+    #[test]
+    fn a_superposition_that_is_never_measured_is_dropped() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let out = uoe.optimize(vec![sup("orphan", 2), sup("live", 2), measure("live")], 3);
+        let kept: Vec<&AstNode> = out.iter().collect();
+        assert_eq!(
+            kept,
+            vec![&sup("live", 2), &measure("live")],
+            "the unmeasured qudit leaves the program"
+        );
+    }
+
+    #[test]
+    fn without_any_measurement_no_superposition_is_removed() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let program = vec![sup("a", 1), sup("b", 1)];
+        let out = uoe.optimize(program.clone(), 4);
+        assert_eq!(
+            out, program,
+            "elimination would empty a program nothing reads"
+        );
+    }
+
+    #[test]
+    fn a_repeated_script_hash_is_served_from_the_cache() {
+        let mut uoe = UniversalOptimizationEngine::new();
+        let first = uoe.optimize(vec![sup("a", 1), measure("a")], 7);
+        let second = uoe.optimize(vec![sup("totally", 8), measure("other")], 7);
+        assert_eq!(second, first, "the hash, not the tree, keys the cache");
+        let stats = uoe.get_stats();
+        assert_eq!(stats.total_passes, 2);
+        assert_eq!(stats.cached_scripts, 1);
+    }
+
+    #[test]
+    fn predictions_follow_the_superposition_gate_measure_order() {
+        let uoe = UniversalOptimizationEngine::new();
+        assert_eq!(
+            uoe.predict_next(&[sup("a", 1)]),
+            vec!["gate_application".to_string(), "neural_invoke".to_string()]
+        );
+        assert_eq!(
+            uoe.predict_next(&[gate("a", "HADAMARD", None)]),
+            vec!["measurement".to_string(), "neural_invoke".to_string()]
+        );
+        assert_eq!(uoe.predict_next(&[]), vec!["neural_invoke".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_script_fills_the_draw_queue_and_logs_one_record() {
+        let (mut nara, dir) = runtime();
+        let queue = nara.get_draw_queue();
+        let out = nara
+            .execute_acl("◬<2> s\n⧈ s \"HADAMARD\"\n⟓ s")
+            .await
+            .unwrap();
+        assert!(
+            out.starts_with("ACL OK: 3 ops, 3 draw commands, 1 states stored"),
+            "read: {out}"
+        );
+        let drawn = queue.read().await;
+        assert_eq!(drawn.len(), 3);
+        assert!(
+            matches!(drawn[0], DrawCommand::CreateCard { ref id, .. } if id == "acl-s-0"),
+            "cards are named after the target and their position: {drawn:?}"
+        );
+        drop(drawn);
+        let log = nara.get_execution_log();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].ops_count, 3);
+        assert_eq!(log[0].draw_commands_emitted, 3);
+        assert_eq!(log[0].states_persisted, 1);
+        assert!(log[0].optimization_applied);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn the_store_holds_the_amplitudes_the_program_produced() {
+        let (mut nara, dir) = runtime();
+        nara.execute_acl("◬<2> s").await.unwrap();
+        let ids = nara.qfs.read().await.list_chunks().unwrap();
+        assert_eq!(ids.len(), 1, "one 2-qubit state was created");
+        let state = nara.qfs.read().await.retrieve_state(&ids[0]).await.unwrap();
+        assert_eq!(state.qubit_count, 2);
+        assert_eq!(
+            state.amplitudes,
+            vec![(0.5, 0.0), (0.5, 0.0), (0.5, 0.0), (0.5, 0.0)],
+            "a ◬<2> state is 1/sqrt(4) on every basis value"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn two_equal_states_are_written_twice_into_one_chunk() {
+        let (mut nara, dir) = runtime();
+        let out = nara.execute_acl("◬<2> a\n◬<2> b").await.unwrap();
+        assert!(out.contains("2 states stored"), "read: {out}");
+        let ids = nara.qfs.read().await.list_chunks().unwrap();
+        assert_eq!(
+            ids.len(),
+            1,
+            "identical amplitudes hash to the same content address"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_program_without_states_writes_nothing() {
+        let (mut nara, dir) = runtime();
+        let out = nara
+            .execute_acl("Ψ brain \"GLOBAL_AWARENESS\"")
+            .await
+            .unwrap();
+        assert!(out.contains("0 states stored"), "read: {out}");
+        assert!(nara.qfs.read().await.list_chunks().unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_measured_state_is_stored_as_the_basis_vector_it_collapsed_to() {
+        let (mut nara, dir) = runtime();
+        nara.execute_acl("◬<2> s\n⧈ s \"HADAMARD\"\n⟓ s")
+            .await
+            .unwrap();
+        let outcome = match nara.interpreter.get_variables().get("s") {
+            Some(Value::MeasureResult { collapsed, .. }) => *collapsed,
+            other => panic!("expected a measurement result, got {other:?}"),
+        };
+        let qfs = nara.qfs.read().await;
+        let ids = qfs.list_chunks().unwrap();
+        assert_eq!(ids.len(), 1);
+        let state = qfs.retrieve_state(&ids[0]).await.unwrap();
+        let mut expected = vec![(0.0, 0.0); 4];
+        expected[usize::try_from(outcome).unwrap()] = (1.0, 0.0);
+        assert_eq!(
+            state.amplitudes, expected,
+            "the stored state is the collapsed one, not the superposition"
+        );
+        assert_eq!(
+            state.measurements,
+            Some(vec![u8::try_from(outcome).unwrap()])
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_state_declared_inside_a_function_is_persisted_when_called() {
+        let (mut nara, dir) = runtime();
+        let out = nara
+            .execute_acl("fn build() {\n    ◬<3> inner\n}\nbuild()")
+            .await
+            .unwrap();
+        assert!(out.contains("1 states stored"), "read: {out}");
+        let qfs = nara.qfs.read().await;
+        let ids = qfs.list_chunks().unwrap();
+        assert_eq!(ids.len(), 1, "the collector descends into function bodies");
+        let state = qfs.retrieve_state(&ids[0]).await.unwrap();
+        assert_eq!(state.qubit_count, 3);
+        assert_eq!(state.amplitudes.len(), 8);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_state_width_bound_matches_the_storage_bound() {
+        assert_eq!(
+            u32::from(acl_interpreter::MAX_QUBITS),
+            quantumfs::MAX_QUBITS,
+            "the grammar must not accept a state the store would refuse"
+        );
+    }
+
+    #[tokio::test]
+    async fn optimization_changes_what_the_painter_receives() {
+        let (mut nara, dir) = runtime();
+        let queue = nara.get_draw_queue();
+        // The superposition is dead: nothing measures `orphan`, so the UOE pass
+        // removes it and the only remaining statement draws nothing.
+        let out = nara.execute_acl("◬<2> orphan\n⟓ other").await.unwrap();
+        assert!(
+            out.starts_with("ACL OK: 1 ops, 0 draw commands, 0 states stored"),
+            "read: {out}"
+        );
+        assert!(queue.read().await.is_empty());
+        assert!(
+            nara.qfs.read().await.list_chunks().unwrap().is_empty(),
+            "a dropped state is not stored"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn an_empty_script_reports_without_a_log_record() {
+        let (mut nara, dir) = runtime();
+        assert_eq!(nara.execute_acl("").await.unwrap(), "ACL: Empty program");
+        assert!(nara.get_execution_log().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_syntax_error_is_an_error_not_an_empty_program() {
+        let (mut nara, dir) = runtime();
+        let err = nara.execute_acl("let flag 5").await.unwrap_err();
+        assert!(err.contains("parse"), "read: {err}");
+        assert!(nara.get_execution_log().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_store_failure_surfaces_instead_of_drawing_anything() {
+        let (mut nara, dir) = runtime();
+        // A regular file where the chunk directory belongs: the write fails on the
+        // ring path too, since creating that parent path cannot succeed.
+        std::fs::remove_dir_all(dir.join("chunks")).unwrap();
+        std::fs::write(dir.join("chunks"), b"not a directory").unwrap();
+        let err = nara.execute_acl("◬<2> s").await.unwrap_err();
+        assert!(err.contains("could not be stored"), "read: {err}");
+        assert!(
+            nara.get_draw_queue().read().await.is_empty(),
+            "the queue is untouched when storage fails"
+        );
+        assert!(nara.get_execution_log().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -2,6 +2,9 @@
 name = "acl-interpreter"
 version = "0.1.0"
 edition = "2021"
+description = "ACL 3.0 interpreter for the Nara runtime: tokenizer, parser and evaluator for the Aevov Character Language."
+license = "GPL-3.0-only"
+repository = "https://github.com/aevov/lucia-browser"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

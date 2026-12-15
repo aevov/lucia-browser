@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/acl-interpreter",
+    "crates/nara-engine",
+    "crates/quantumfs",
+    "crates/io-uring-layer",
+    "crates/cod-client",
+]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

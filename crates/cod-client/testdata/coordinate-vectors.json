@@ -1,0 +1,114 @@
+{
+    "comment": "Synthetic inputs for the COD coordinate parity read. No production conductor identity appears here: the qpids, cips and keys are made-up values chosen to exercise weight slots, multibyte UTF-8, embedded NUL framing, and the degraded-set keying. crates/cod-client/examples/coordinate-probe.rs and tools/parity-js.mjs both evaluate this file and must print the same rows in the same order: coordinate, one fnv1a row per fnv1aInputs entry, one hrw row per (key, row, slot) triple, one order row per (degradedCases entry, key) pair, then one slots row per conductor row. NUL bytes are written as u0000 escapes so the file stays valid JSON.",
+    "rows": [
+        {
+            "qpid": "QPID-9000001",
+            "cip": "cip-parity-a",
+            "weight": 1
+        },
+        {
+            "qpid": "QPID-9000002",
+            "cip": "cip-parity-b",
+            "weight": 2
+        },
+        {
+            "qpid": "QPID-9000003",
+            "cip": "cip-parity-c",
+            "weight": 1
+        },
+        {
+            "qpid": "QPID-9000004",
+            "cip": "cip-parity-d",
+            "weight": 3
+        },
+        {
+            "qpid": "QPID-9000005",
+            "cip": "cip-parity-e",
+            "weight": 1
+        },
+        {
+            "qpid": "QPID-9000006",
+            "cip": "cip-parity-f",
+            "weight": 0
+        },
+        {
+            "qpid": "QPID-9000007",
+            "cip": "cip-parity-g",
+            "weight": 2
+        }
+    ],
+    "keys": [
+        "",
+        "share-1",
+        "share-2",
+        "αβγ-key",
+        "中文键",
+        "nul\u0000inside",
+        "trailing/",
+        "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+    ],
+    "fnv1aInputs": [
+        "",
+        "a",
+        "foobar",
+        "hello",
+        "héllo",
+        "中文",
+        "🜁",
+        "\u0000",
+        " ",
+        "nul\u0000inside",
+        "0",
+        "1",
+        "2",
+        "16777619",
+        "cip-parity-a\u0000key",
+        "ab\u0000cd",
+        "The quick brown fox jumps over the lazy dog"
+    ],
+    "degradedCases": [
+        {
+            "id": "none",
+            "by": "none",
+            "names": []
+        },
+        {
+            "id": "by-qpid-one",
+            "by": "qpid",
+            "names": [
+                "QPID-9000002"
+            ]
+        },
+        {
+            "id": "by-qpid-many",
+            "by": "qpid",
+            "names": [
+                "QPID-9000001",
+                "QPID-9000004",
+                "QPID-9000005",
+                "QPID-9000006",
+                "QPID-9000007"
+            ]
+        },
+        {
+            "id": "by-cip",
+            "by": "cip",
+            "names": [
+                "cip-parity-c"
+            ]
+        },
+        {
+            "id": "all-by-qpid",
+            "by": "qpid",
+            "names": [
+                "QPID-9000001",
+                "QPID-9000002",
+                "QPID-9000003",
+                "QPID-9000004",
+                "QPID-9000005",
+                "QPID-9000006",
+                "QPID-9000007"
+            ]
+        }
+    ]
+}
