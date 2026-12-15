@@ -183,8 +183,31 @@ response windows are a draft pending the owner's confirmation. The version numbe
 released: the tree carries `0.1.0` in ten declarations, and the artifact that would carry it does
 not exist until the bundle job finishes.
 
+## 2026-12-15 — the deb that run produced (closing read for a6, run 49638124907)
 
+The section above leaves one claim open: that a bundle exists. It does, and the numbers below
+come from the run for `f3ed72d` rather than from an assertion.
 
+| Read | Result |
+| --- | --- |
+| `gh run list --workflow ci --limit 20 --json databaseId,headSha,event,status,conclusion`, filtered to `event=="push"` | run `49638124907`, `headSha` `f3ed72d`, `completed` / `success`, created 2026-12-15T20:19:53Z |
+| `gh run view 49638124907 --json jobs --jq '.jobs[] \| "\(.name) -> \(.conclusion)"'` | 10 jobs, all `success`: the five feature-matrix entries, `browser shell mutation rows`, `card renderer against the payload`, `license boundary`, `one release version`, and `tauri bundle (deb)`. Run 49632280172 failed one step of that last job; this one clears it, so acceptance row a6 is read on both halves — the renderer rows locally, the compile and the bundle on the runner |
+| The bundle job's `bundle the deb` step | `Bundling Lucia_0.1.0_amd64.deb (…/src-tauri/target/release/bundle/deb/Lucia_0.1.0_amd64.deb)`, reported at 3.16 MiB, stamped 2026-12-15T20:23:36Z |
+| `gh run download 49638124907 -n lucia-deb -D /mnt/cr8os-data/tmp/lucia-deb-f3ed72d`, then `sha256sum` and `stat -c %s` on the downloaded file | `Lucia_0.1.0_amd64.deb`, 3,313,794 bytes, sha256 `500d6074a4d3799e8d0ba92ed0524875fb639046b5a6d9223e86b0b9c658023c` |
+| `dpkg-deb -f` and `dpkg-deb -c` on that file | `Package: lucia`, `Version: 0.1.0`, `Architecture: amd64`, `Depends: libwebkit2gtk-4.1-0, libwebkit2gtk-4.1-0, libgtk-3-0`. The webkit runtime appears twice because `bundle.linux.deb.depends` states it and the bundler adds it as well; the duplicate is kept on purpose, since the explicit entry is what `tools/check-bundle-config.mjs` grades and dropping it would leave the package's webkit requirement resting on an implied default. Payload: `usr/bin/lucia-browser`, `usr/share/applications/Lucia.desktop`, the icons |
+| `nm` and `strings` over the extracted `usr/bin/lucia-browser` | 29,132 symbols and 261 absolute `/home/…` strings, all of them the runner's `/home/runner/work/lucia-browser/…` build paths, because the release profile strips nothing. Recorded because it is the same disclosure the installed proprietary 1.1.0 build carries at larger scale, and one profile key (`strip = true` with `--remap-path-prefix`) is the fix for both. Not applied in this increment |
+
+No tag is cut and no GitHub release exists yet: `docs/release-checklist.md` steps 4 and 5 remain,
+and they run against this commit — `v0.1.0` plus a release carrying the deb above.
+
+Six Dependabot pull requests opened against `main` within a minute of `.github/dependabot.yml`
+landing (numbers 1 to 6, at 20:20:32Z–20:20:44Z): `deps(ci)` for `actions/upload-artifact` 4→7,
+`actions/checkout` 4→7 and `actions/cache` 4→6; `deps(engine)` for `bincode` 1.3.3→3.0.0 and
+`sha2` 0.10.9→0.11.3; `deps(bundle)` for the same `bincode` major bump under `/src-tauri`. None
+is merged here. A dependency upgrade is the owner's call, two of these are major versions, and
+the `sha2` pull request's own run (`49638298654`) already reports `failure`.
+
+## Storage discipline
 The constraint for this pass was no compilation on the system partition. Every
 build ran with `CARGO_TARGET_DIR=/mnt/cr8os-data/tmp/lucia-cod/target` (device read
 with `df --output=source`, `/dev/sda1`), and `tools/parity-local.sh` defaults
@@ -216,3 +239,9 @@ checkout; it resolved metadata and created no directory. At the end of the runs
 holds only `lucia-qns` and `lucia-ws`, and the checkout still holds no `target/`. The deb
 is not built here by design: it is the `bundle` job's output, and the artifact read lands in
 the next section.
+
+The closing read fetched one artifact to this host: the run's `lucia-deb`, 3,313,794 bytes, with
+its `dpkg-deb -x` extraction, 15,674,455 bytes in total under
+`/mnt/cr8os-data/tmp/lucia-deb-f3ed72d`. After that write the device read 2,745,229,312 B free
+and `/` read 319,652,913,152 B, both from the same command as the claim. Nothing was added to the
+checkout, which still holds no `target/`.
