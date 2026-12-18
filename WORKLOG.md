@@ -341,3 +341,53 @@ rather than solved here, and the third is an implementation choice section 5 lea
 in section 6 needs a window, so every one of them is readable on this machine; the compile read
 for the increment belongs to the `bundle` job of `.github/workflows/ci.yml`, by the owner's
 standing instruction to keep builds off this host.
+
+## 2026-12-18 — the shell address dispatch (task #28)
+
+The shell half of `docs/navigation-plan.md` section 5, and nothing else: one pure function in
+`shell/`, no Tauri type, no window and no bundle build. `shell/src/navigate.rs` is new, 286 lines,
+and exports `Family` and `dispatch` at `shell/src/lib.rs:31` beside the resolver.
+
+The rule it carries is the gap row a8 exists to close. `Resolver::owns` reads `Target`'s authority
+and never the scheme, so it returns true for `https://station.q/` while `Proxy::fetch` refuses that
+same address with `proxy_scheme_unsupported`. `dispatch` reads both halves: `canonical_host` for the
+authority, then the typed scheme, in the order the crate checks them. Every refusal it returns names
+a state `Proxy::fetch` would have returned for that address, so the dispatch carries no vocabulary
+of its own, and one test row hands each refused address to the crate and requires the two names to
+agree. All three refusals return before a connect, which is what makes that comparison readable with
+no listener running.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #28 The shell address dispatch | `shell/src/navigate.rs` is new: `Family` with three exclusive variants, `Family::refusal()`, two scheme predicates and `dispatch(resolver, url)`. `shell/src/lib.rs` gains `mod navigate;` and the export, and its module doc names the family a typed address belongs to. Seven test rows read the section 4 table: one per accepted scheme, the `https`-typed registry name that `owns` accepts and the dispatch refuses, a string with no scheme, an ordinary web address, a name the forwarder refuses by name, the agreement row over eight refusals, and the complement that a mesh address is never one the forwarder turns away. `tools/shell-mutants.sh` gains two mutants and a header paragraph naming rows a8 and a13. | `cargo test -p browser-shell --locked` reads 32 passed, 0 failed, seven of them `navigate::tests::*`. `sh tools/shell-mutants.sh` reads PASS with the control at 32 of 32 and ten mutants each moving exactly the rows named: the two new ones are `authority-only-dispatch` at 2 rows and `refusal-becomes-a-navigation` at 2 rows. `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` are clean; clippy found one `useless_format` in the new test table on the first read and it is corrected. Row a5 reads 0 lines matching tauri, wry or webkit in `cargo tree -p browser-shell --locked`. Row a14 reads green on all three of its reads: `the-binary-names-no-card-field` at 0 matching lines in `src-tauri/src` and 16 in the renderer, `node tools/check-bundle-config.mjs` PASS over 11 rows including `csp-names-no-remote-origin`, and no wry entry in `src-tauri/Cargo.toml`. The other checkers read PASS as well: `sh tools/check-no-operator-name.sh` over 4 rows, `sh tools/check-licensing.sh`, `sh tools/check-version.sh`, and `sh tools/shell-render-local.sh`. Logs at `$HOME/tmp/lucia-shell-mutants-nav-20261218-final.log`, started after every edit to `shell/src` was finished, with the three earlier runs beside it under the same prefix. |
+
+One pre-existing mutant grade was wrong and is corrected here rather than left as a stale number.
+The first run of this instrument reported `FAIL transport-becomes-answer: 3 rows failed and 2 were
+named`. The mutant rewrites the `Err` branch of `Resolver::fetch`, and the new agreement row reads
+that same branch, so a third row moves with it. A grep for every `.fetch(` caller in `shell/src`
+reads six in tests: four in `resolve.rs`, of which two take the error path and are already named,
+and two in `navigate.rs`, of which the agreement row requires a transport outcome and the
+complement row accepts either. The grade is now 3 rows with the third named, and the re-run reads
+`ok transport-becomes-answer: 3 rows fail, each named`.
+
+The first run of the instrument also failed before it graded anything, for a reason about the host
+rather than this change. `/mnt/cr8os-data` read 247,967,744 B available at 100 percent, and the run's
+cold target directory could not write while compiling `lz4-sys`: `fatal error: error writing to
+/mnt/cr8os-data/tmp/ccmpy6WF.s: No space left on device`. The second run set `TMPDIR` at the root
+partition's own tmp directory, where `/dev/nvme0n1p2` read 213,474,144,256 B available, and reached
+the mutants, where it read the stale grade above. That is the ruling section 7c of
+`~/.qoder/AGENTS.md` records: when the drive is the constraint, put the build on `/` and say so.
+The 45 GB under `/mnt/cr8os-data/tmp` is other lanes' scratch and was left alone.
+
+A third run was started and stopped, and a fourth was started after the last edit and is the one
+cited above. A doc-comment edit to `shell/src/navigate.rs` landed while the third was in flight, and
+the instrument copies the tree once and then re-reads the real `shell/src` by digest before every
+mutant, so a mid-run edit reads as drift and the run would have reported a failure about its own
+substitution rather than about the code.
+
+What this commit does not change. `ARCHITECTURE.md:27-29` still reads that there is no tab strip, no
+address bar and no document surface, and `docs/release-checklist.md` section 8 still names
+navigation as absent, because both remain true: `src-tauri/src/main.rs` still registers two commands
+and no protocol handler, and `src/` still holds no address field. Rows a9 to a12 are untouched, and
+the bundle half of a13 — a `navigate` command that returns a state rather than `Ok(())`, and an
+address bar that keeps what was typed — lands with the commands section 5 names.

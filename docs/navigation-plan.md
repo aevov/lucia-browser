@@ -10,6 +10,20 @@ each of which fails when the code it grades is broken, and what the increment do
 No implementation code is in this document. The rows in section 6 are the deliverable: each
 one names the edit that makes it fail, and none of them is satisfied by a build that exits 0.
 
+Status as of 2026-12-18T19:13:42Z, task #28: the shell half of section 5 has landed.
+`shell/src/navigate.rs` carries `Family` and `dispatch`, exported at `shell/src/lib.rs:31` beside
+the resolver, and no Tauri type reaches it, so row a5 still reads green. Row a8 is graded by seven
+rows of `cargo test -p browser-shell --locked` — one per family, one per refusal, and one that
+hands every refusal to `Proxy::fetch` and requires the two state names to agree — plus two mutants
+in `tools/shell-mutants.sh`: `authority-only-dispatch`, which drops the scheme check and is the
+edit a8 names, and `refusal-becomes-a-navigation`, which lets the webview family take `httq` and
+`httqs`. Row a13 is graded in its shell half by the same suite through `Family::refusal()`.
+
+The bundle half has not landed. `src-tauri/src/main.rs` still registers two commands and no
+protocol handler, and `src/` still holds no address bar, so `ARCHITECTURE.md:27-29` and
+`docs/release-checklist.md` section 8 remain true as written and are corrected in the commit that
+lands the bundle half rather than in this one. Rows a9 to a12 and a14 are unchanged by this commit.
+
 ## 1. What the tree has today
 
 The bundle is one window, one page and two commands.
@@ -168,7 +182,9 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   a mesh fetch. Graded as a table over `shell/`, headless, with one row per family and one row
   per refusal. Fails when the dispatch tests only the authority, because `Resolver::owns` reads
   `Target`'s authority and never the scheme (`crates/qns-client/src/proxy.rs:175-179`), so
-  `https://name.q/` would be dispatched as a mesh fetch and then refused inside `fetch`.
+  `https://name.q/` would be dispatched as a mesh fetch and then refused inside `fetch`. Landed as
+  `shell/src/navigate.rs`: seven rows of the shell suite read the section 4 table, and the mutant
+  `authority-only-dispatch` in `tools/shell-mutants.sh` is that edit.
 - a9 — the document surface serves the bytes `Resolver::fetch` returned, and one address costs
   one forwarder connection. Graded against the test server a3 uses, counting accepted
   connections. Fails when the handler dials a second time, because the bytes displayed would
@@ -191,7 +207,14 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `navigate` on a refused address returns the state string from the dispatch table or from
   `Outcome::transport()`, and the address bar keeps what was typed. Graded over each refusal in
   the section 4 table. Fails when a refusal is returned as `Ok(())`, because the tab then shows
-  a blank page and no finding.
+  a blank page and no finding. The shell half landed with a8: `Family::refusal()` returns the
+  state for a refusal and `None` for the two families that load something, and
+  `every_refusal_names_the_state_the_forwarder_would_have_returned` hands each refusal to
+  `Proxy::fetch` and requires the crate's own state name to equal the one the dispatch returned.
+  The mutant `refusal-becomes-a-navigation` in `tools/shell-mutants.sh` is the edit that routes a
+  refusal into a family instead. The bundle half — a `navigate` command that returns the state
+  rather than `Ok(())`, and an address bar that keeps what was typed — lands with the commands of
+  section 5 and is not graded by this commit.
 - a14 — the three boundary reads that cover the new code still read green:
   `the-binary-names-no-card-field` in `tools/shell-render-local.sh:151` reads 0 matching lines in
   `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:205` reads no

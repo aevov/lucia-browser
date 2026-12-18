@@ -15,6 +15,10 @@
 # the only rows that fail. A mutant that leaves the suite green means the row cannot
 # see that rule, which is a defect in the row and not in the mutant.
 #
+# Two of the mutants below grade rows a8 and a13 of `docs/navigation-plan.md` section 6,
+# which the shell's address dispatch carries: a8 that the dispatch reads the scheme as well
+# as the authority, and a13 that a refusal never arrives as a family that loads something.
+#
 # Nothing is written into the repository. The whole workspace is copied once under a
 # scratch directory, every mutant is applied to that copy, and the copy's `shell/src`
 # is restored from a digest read of the real one before the next mutant.
@@ -276,9 +280,11 @@ fi
 
 # a3 — the transport finding. Grading an empty response as though a forwarder had
 # answered it turns "nothing was listening" into a trust state about bytes never
-# received, which is the claim the row refuses. Both rows that read a transport
-# finding fail: the one with no listener and the one whose addresses are refused
-# before a connection.
+# received, which is the claim the row refuses. Three rows read that branch: the one
+# with no listener, the one whose addresses are refused before a connection, and the
+# navigation row that hands every refusal to `Proxy::fetch` and requires the state it
+# named to be the state the crate returned. A refusal reported as an answer would let
+# that row print a trust state for bytes it never asked for.
 transport_from='            Err(e) => Outcome::Transport(e),'
 transport_to=$(cat <<'TO'
             Err(_) => Outcome::Answered {
@@ -302,9 +308,10 @@ if restore_pristine && apply_mutant resolve.rs "$transport_from" "$transport_to"
         tail -6 "$scratch/transport-becomes-answer.out" | sed 's/^/       /'
         fail=1
     else
-        grade_mutant transport-becomes-answer 2 \
+        grade_mutant transport-becomes-answer 3 \
             resolve::tests::with_no_forwarder_listening_the_outcome_carries_no_trust_state \
-            resolve::tests::an_address_the_forwarder_would_refuse_never_reaches_a_connection
+            resolve::tests::an_address_the_forwarder_would_refuse_never_reaches_a_connection \
+            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned
     fi
 else
     echo "FAIL transport-becomes-answer: the substitution did not apply to shell/src/resolve.rs"
@@ -379,6 +386,66 @@ if restore_pristine && apply_mutant cod.rs "$pin_from" "$pin_to"; then
     fi
 else
     echo "FAIL pin-ignored: the substitution did not apply to shell/src/cod.rs"
+    fail=1
+fi
+
+# a8 — the authority alone. `Resolver::owns` reads `Target`'s authority and never the scheme, so
+# a dispatch that asked only that question routes `https://station.q/` to the mesh family and then
+# reports no finding for it, which is the edit `docs/navigation-plan.md` section 6 names as the one
+# that breaks a8. Two rows move: the one that reads the disagreement between `owns` and the
+# dispatch, and the one that hands every refusal to the crate which owns the rule and requires the
+# two names to agree.
+authority_from=$(cat <<'FROM'
+    if resolver.proxy().canonical_host(&target.authority).is_some() {
+        return if forwarder_accepts_scheme(scheme) {
+            Family::Mesh
+        } else {
+            Family::Refused {
+                state: ProxyError::SchemeUnsupported.name(),
+            }
+        };
+    }
+FROM
+)
+authority_to=$(cat <<'TO'
+    if resolver.proxy().canonical_host(&target.authority).is_some() {
+        return Family::Mesh;
+    }
+TO
+)
+if restore_pristine && apply_mutant navigate.rs "$authority_from" "$authority_to"; then
+    if run_suite authority-only-dispatch; then
+        echo "FAIL authority-only-dispatch: the suite is green with a dispatch that reads the authority alone"
+        tail -6 "$scratch/authority-only-dispatch.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant authority-only-dispatch 2 \
+            navigate::tests::a_registry_name_typed_with_https_is_refused_rather_than_rewritten \
+            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned
+    fi
+else
+    echo "FAIL authority-only-dispatch: the substitution did not apply to shell/src/navigate.rs"
+    fail=1
+fi
+
+# a13 — the refusal becomes a navigation. A webview that also accepted `httq` and `httqs` would
+# route a name the forwarder refuses into a window that loads nothing and reports no state, which
+# is the shape a13 refuses: a refusal returned as though it had loaded. Two rows move, the one
+# that reads those addresses as refusals and the agreement row.
+webview_from='matches!(scheme, "http" | "https")'
+webview_to='matches!(scheme, "http" | "https" | "httq" | "httqs")'
+if restore_pristine && apply_mutant navigate.rs "$webview_from" "$webview_to"; then
+    if run_suite refusal-becomes-a-navigation; then
+        echo "FAIL refusal-becomes-a-navigation: the suite is green with a refusal routed to the webview family"
+        tail -6 "$scratch/refusal-becomes-a-navigation.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant refusal-becomes-a-navigation 2 \
+            navigate::tests::a_name_the_forwarder_would_refuse_is_not_handed_to_the_webview \
+            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned
+    fi
+else
+    echo "FAIL refusal-becomes-a-navigation: the substitution did not apply to shell/src/navigate.rs"
     fail=1
 fi
 
