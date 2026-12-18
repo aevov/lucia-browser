@@ -44,9 +44,42 @@ The bundle half is now partly in the tree: one command, no protocol handler, and
 and are corrected in the commit that lands the rest. Rows a12 and a14 are unchanged by this commit,
 and a13's bundle half is unchanged.
 
+Status as of 2026-12-18T20:12:39Z, task #31: the nine commands and the protocol handler have landed
+in `src-tauri/src/main.rs`. Row a13's bundle half is in the tree — `navigate` returns the outcome
+string `outcome` builds, so a refusal arrives as the state the dispatch named rather than as a
+success that loaded nothing — and the address bar that keeps what was typed is still not there, so
+the second half of that row is unlanded. Row a12 still reads 0 for `initialization_script` in
+`src-tauri/src`, and the three reads of a14 still read green: 0 matching lines for the card payload's
+field names in that directory, no offender against the config's source set, and no `wry` in
+`src-tauri/Cargo.toml`.
+
+`ARCHITECTURE.md` is corrected in this commit for the one clause that became false: there is now a
+document surface, and the resolved bytes of a registry name reach a webview on Lucia's own scheme.
+The tab strip and the address bar are still absent, and `docs/release-checklist.md` section 8 still
+names navigation as one of the two halves a `0.1.x` release does not claim, which stays true until
+`src/` lands.
+
+The compile read that ships belongs to the `bundle` job of `.github/workflows/ci.yml`. It was also
+the only read on this file until task #31, and the first run over the tab-list commit failed on it
+with `no method named 'window' found for struct 'tauri::WebviewWindow<R>'`; the correction was
+`WebviewWindow::title` at `tauri-2.13.1/src/webview/webview_window.rs:1979`, which delegates to the
+window it holds. A `window()` accessor exists at `tauri-2.13.1/src/webview/mod.rs:1933`, but on
+`Webview<R>` rather than on `WebviewWindow<R>`, and reading the two as one is what the failed run
+measured.
+
+Because that run had failed and the nine commands had no read of any kind, a local
+`cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets` was run for task #31:
+exit 0 over 0 lines matching `^warning` or `^error`, in 1m 10s. This is a compile read and not a
+bundle build, so the owner's instruction against local builds is not what it spends; the external
+drive read 244,297,728 B available and the root partition 211,762,561,024 B at 2026-12-18T20:18:13Z,
+so `CARGO_TARGET_DIR` was set to a directory on the root partition and nothing under
+`/mnt/cr8os-data` was written. The bundle job remains the read on the packed artifact.
+
 ## 1. What the tree has today
 
-The bundle is one window, one page and two commands.
+The bundle was one window, one page and two commands when this plan was written; it is eleven
+commands and one protocol handler as of the status paragraph below. What follows describes the
+state the plan was written against, and each command's contract is in section 5.
 
 - `src/index.html` (48 lines) is a header holding an ACL program form, a main section holding
   `#canvas` and `#count`, and a footer naming `browser_shell::payload`. There is no element
@@ -129,12 +162,21 @@ app's config policy is not relaxed to cover documents, and `tools/check-bundle-c
 keeps its source set at the five tokens it holds today.
 
 The Origin differs by platform, so no origin string is typed twice. A custom-scheme document
-is `qns://localhost/...` on Linux and `http://qns.localhost/...` on Windows unless
-`use_https_scheme` is set. The front-end displays the address the binary reports through
-`url()`, and the status row reports the trust state the resolver returned; neither reads a
-literal origin. `use_https_scheme` is not set in this increment, because changing it between
+is `lucia://localhost/...` on Linux and `http://lucia.localhost/...` on Windows unless
+`use_https_scheme` is set, the scheme being `browser_shell::SCHEME`. The front-end displays the
+address the binary reports through
+`url()`, and neither the address bar nor the status row reads a literal origin.
+`use_https_scheme` is not set in this increment, because changing it between
 releases moves the IndexedDB, cookie and localstorage location, which the doc comment at
 `tauri-2.13.1/src/webview/mod.rs:1311-1319` records.
+
+One claim this paragraph cannot make: the status row does not report a trust state for a served
+document, because no code path gives the app page one. A tab is its own `WebviewWindow`, the bytes
+`serve` read go to that window's document and not to the page holding the strip, and the one way to
+carry a grade back would be an initialization script in a document webview, which acceptance row a12
+refuses. The status row therefore reports the family the dispatch named and the state a refusal
+carried, and section 7 records the absence rather than leaving the sentence above to imply a grade
+the tree cannot produce.
 
 ## 4. The address families, and where each one goes
 
@@ -177,13 +219,34 @@ runnable on this machine without webkit headers.
 
 `src-tauri/` gains the commands and the protocol handler. The commands are `create_tab`,
 `close_tab`, `focus_tab`, `navigate`, `go_back`, `go_forward`, `reload`, `get_url` and
-`list_tabs`, registered beside the two that exist at `src-tauri/src/main.rs:56`. `list_tabs` is
-registered; the other eight are not, and neither is the handler. The document
-surface is one `register_asynchronous_uri_scheme_protocol` handler, registered in `setup` before
-the first window is created. It is the asynchronous form because `Resolver::fetch` is blocking
-`std::net` I/O, which `shell/src/resolve.rs:14-15` records and which is the reason the resolver
-is not a `Session` method; a synchronous handler would block the webview's resource thread for
-up to `CONNECT_TIMEOUT` plus `READ_TIMEOUT`, 25 seconds, per request.
+`list_tabs`, registered beside `run_acl` and `draw_payload`, the two that exist already. The document
+surface is one `register_asynchronous_uri_scheme_protocol` handler, chained on the `Builder` before
+`.run`, which is what creates the first window: it is a `Builder` method and not something a
+`setup` closure can call, and chaining it there is what makes a served document reachable from the
+first navigation rather than only after one. It is the asynchronous form because `Resolver::fetch`
+is blocking `std::net` I/O, which `shell/src/resolve.rs:14-15` records and which is the reason the
+resolver is not a `Session` method; a synchronous handler would block the webview's resource thread
+for up to `CONNECT_TIMEOUT` plus `READ_TIMEOUT`, 25 seconds, per request.
+
+Two rules the handler needs are in `shell/src/navigate.rs` beside the dispatch, because they are
+rules about an address and not about a window. `SCHEME` is the one name for the scheme Lucia serves
+documents on, and the binary registers its handler under it, so the two cannot drift.
+`document_url` builds `lucia://localhost/<typed address>` and `address_of` reads the typed address
+back out of the request's path and query. The address is not encoded: a URL path admits `:` and
+`//` as literal characters, so `httqs://station.q/index` survives a parse as the path
+`/httqs://station.q/index` and reads back unchanged, and a query survives beside it. Two bounds
+were measured with the pinned `url` 2.5.9 rather than assumed, and both are recorded here because
+neither is visible in the code: a fragment is not part of a request's path, so a `#frag` in a typed
+address is dropped, and a space is percent-encoded to `%20`, which is what a request line should
+carry anyway. Two rows of the shell suite grade the pair: the address read back is the one that was
+typed and dispatches in the same family, and a document URL handed to the dispatch is a refusal
+rather than a mesh fetch, which is why the handler rebuilds the address instead of passing the
+request URI to `serve`.
+
+`close_tab` refuses the last window with `last-window`, the one state in the binary no crate named.
+Every forwarder refusal carries a state `qns_client` chose; closing the last window would leave a
+running process with no window and no way to open one from the interface, so the command refuses and
+says why rather than ending the session.
 
 `src-tauri/src/main.rs` keeps naming no card field. `tools/shell-render-local.sh:151` counts
 `color|resonance|placement|extent|cards` in `src-tauri/src/*.rs` and requires zero, so the tab
@@ -224,7 +287,8 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `serve` fetches once and builds the response from that one outcome, and
   `one_mesh_address_costs_one_connection_and_serves_the_bytes_the_forwarder_read` reads the
   connection count and the request line off the same fixture row a3 uses, now in
-  `shell/src/testserver.rs`. The protocol handler that calls `serve` is not graded by this commit.
+  `shell/src/testserver.rs`. The protocol handler that calls `serve` landed with task #31; the rows
+  above grade `serve` itself, and the handler's own read is the compile half of section 8.
 - a10 — every response the surface returns carries a `content-security-policy` header. Graded
   by reading the header off the response the handler builds. Fails when the header is dropped,
   because `set_csp` reaches only asset-protocol responses (`tauri-2.13.1/src/manager/mod.rs:456`)
@@ -260,9 +324,11 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `every_refusal_names_the_state_the_forwarder_would_have_returned` hands each refusal to
   `Proxy::fetch` and requires the crate's own state name to equal the one the dispatch returned.
   The mutant `refusal-becomes-a-navigation` in `tools/shell-mutants.sh` is the edit that routes a
-  refusal into a family instead. The bundle half — a `navigate` command that returns the state
-  rather than `Ok(())`, and an address bar that keeps what was typed — lands with the commands of
-  section 5 and is not graded by this commit.
+  refusal into a family instead. The command half landed with task #31: `navigate` and `create_tab`
+  return the string `outcome` builds, whose `state` field carries the dispatch's state and whose
+  `label` field is empty, so a refusal is a value the front-end prints rather than a success that
+  loaded nothing. The address bar that keeps what was typed is not there yet, and until it is, this
+  row's second claim is ungraded.
 - a14 — the three boundary reads that cover the new code still read green:
   `the-binary-names-no-card-field` in `tools/shell-render-local.sh:151` reads 0 matching lines in
   `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:205` reads no
@@ -277,8 +343,16 @@ Persistence of any kind. A tab list, a history and a session restore are account
 read there. Tabs live for the lifetime of the process.
 
 A signing key, and any claim above `digest`. The ruling in `PROTOCOLS.md` section 6.1 leaves
-identity with the operator's node, so the status row reports the state `qns_client` graded and
-no more; a tab that printed `verified` would be a claim this tree cannot make.
+identity with the operator's node, so the best grade the tree can produce is `digest` and a tab
+that printed `verified` would be a claim this tree cannot make.
+
+A trust state on the status row for a served document. `serve` grades the bytes it returns and
+writes the grade into the response, but that response goes to the tab's own document and not to the
+page holding the strip, and the one way to carry a grade back would be an initialization script in a
+document webview, which row a12 refuses. Section 3 records this. The status row reports the family
+the dispatch named and the state a refusal carried; a grade for bytes the app page never read is not
+something it can print, and printing one anyway would be a claim about a document nobody showed the
+operator.
 
 Remote content on the mesh path beyond what the forwarder already serves. `Proxy::fetch` sends
 one absolute-form request and reads one response (`crates/qns-client/src/proxy.rs:223-260`),

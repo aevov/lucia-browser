@@ -511,3 +511,78 @@ landed; `ARCHITECTURE.md:27-29` and `docs/release-checklist.md` section 8 remain
 are corrected in the commit that lands those. Row a12's grep is read here at 0 but the row's own
 claim — that no document webview carries an initialization script — is not yet testable, because the
 tree creates no document webview.
+
+## 2026-12-18 — the nine commands and the document protocol (task #31)
+
+The bundle half's rule side is complete as of this commit. `src-tauri/src/main.rs` goes from 83 to
+363 lines and registers eleven commands: `run_acl` and `draw_payload`, which existed; `list_tabs`,
+which task #30 landed; and the eight addressing commands this commit adds, `create_tab`,
+`close_tab`, `focus_tab`, `navigate`, `go_back`, `go_forward`, `reload` and `get_url`. One
+`register_asynchronous_uri_scheme_protocol` handler on `browser_shell::SCHEME` is chained on the
+`Builder` before `.run`, so a document Lucia serves is reachable from the first navigation rather
+than only after one. Every rule in `docs/navigation-plan.md` sections 3 to 5 that can be decided
+without webkit headers now has code in the tree, and the rules that need a webview are named in
+section 7 as unlanded rather than assumed.
+
+The document URL is decided in the crate and not in the handler. `shell/src/navigate.rs` gains
+`SCHEME`, `document_url` and `address_of`, 83 added lines over 286 existing, and the address travels
+in the path unencoded because `Target::parse` splits on `://` and then at the first `/` and `?`
+(`crates/qns-client/src/proxy.rs:112`), so a query survives the round trip. Two rows grade that
+round trip: `the_address_read_back_from_a_document_url_is_the_one_that_was_typed` requires
+`address_of(&format!("/{path}"))` to equal the typed address and `dispatch` on the read-back to
+return the same family as `dispatch` on the typed address, and
+`a_document_url_handed_to_the_dispatch_is_a_refusal_rather_than_a_mesh_fetch` requires the document
+URL itself to be refused with `ProxyError::SchemeUnsupported`. The second row is the reason the
+handler calls `address_of` at all: `lucia://localhost/…` is not a scheme the forwarder owns, so
+handing the document URL to `dispatch` directly would be a refusal rather than a fetch.
+
+A refusal is an outcome and not an error. `read` returns three variants — `Mesh`, `External` and
+`Refused { state }` — which are the three families section 4 names, so a caller cannot hold a family
+and a state at once, and `Refused` arrives as `Ok(outcome("refused", "", state))`. That is
+acceptance row a13's bundle-half read: the front-end reads one value either way and a refused
+address never arrives as a success that loaded nothing. `navigate` resolves the window before it
+reads the address, so the label echoed back names a window the binary holds rather than text the
+caller sent, which is what makes the hand-built JSON in `outcome` safe without escaping. `close_tab`
+refuses the last window with `LAST_WINDOW`, the one state in this file that no crate named, because
+closing it would leave a running process with no window and no way to open one from the interface.
+`go_back` and `go_forward` call `eval` with `history.back()` and `history.forward()` because tauri
+2.13.1 exposes `navigate`, `reload`, `url` and `eval` on a `WebviewWindow` and no history method;
+the alternative this rejects is a direct `wry` dependency, which would be a second path to the same
+webview and a second version to keep in step with the one tauri-runtime-wry selects.
+
+The handler is an adapter over `serve` and not a second opinion about what a document carries.
+`response` puts the policy on every response it returns, whether `serve` wrote it or the handler had
+to add it, because `set_csp` reaches only asset-protocol HTML responses
+(`tauri-2.13.1/src/manager/mod.rs:456`) and a document served on Lucia's own scheme would otherwise
+run with no policy at all. A content type the forwarder stated is a value from outside the process,
+so one header the `http` crate cannot represent is dropped while the bytes and the policy are kept;
+dropping the whole response instead would leave the request with no answer. No Tauri type reaches
+`shell/`, which row a5 grades, and the read was re-taken here: 98 lines of
+`cargo tree -p browser-shell --locked` and 0 matching for `tauri`, `wry` or `webkit`.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #31 The commands and the protocol handler | `src-tauri/src/main.rs` goes from 83 to 363 lines: `LAST_WINDOW` at :35, `outcome` at :52, `Read` and `read` at :62 and :69, `held` at :86, `next_label` at :100, `response` at :119, `document_protocol` at :159, the eight addressing commands at :236 to :328, `list_tabs` corrected at :225, and the handler and eight command names in `main` at :334 and :348. `shell/src/navigate.rs` gains `SCHEME`, `document_url` and `address_of` plus two test rows, 286 to 369 lines. `shell/src/lib.rs` exports `address_of`, `document_url`, `SCHEME` and `CSP`; `CSP` had not been exported and the handler needs it to stamp the refusals. `docs/navigation-plan.md` gains a status paragraph, two paragraphs in the front matter on the compile read and the local check, the command list in section 5, and a status row dated 2026-12-18T20:12:39Z. `ARCHITECTURE.md:27-29` is corrected for the one clause that became false. | `cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets` reads exit 0 over 0 lines matching `^warning` or `^error` in 1m 10s, with `CARGO_TARGET_DIR` on the root partition because the drive read 244,297,728 B available at 2026-12-18T20:18:13Z. `cargo test -p browser-shell --locked` reads 42 passed, 0 failed, including the two document-URL rows named above. `cargo fmt --all --check` and `cargo fmt --manifest-path src-tauri/Cargo.toml --check` both read exit 0 over 0 lines. `cargo clippy --workspace --all-targets --locked -- -D warnings` reads exit 0 over 0 warning or error lines. `sh tools/shell-render-local.sh` reads PASS over 8 rows with the two card-field breaks each moving the rows named for them. `sh tools/tab-list-local.sh` reads PASS over 4 rows after the `main.rs` edit, each break moving exactly one row. `sh tools/shell-mutants.sh` reads PASS with the control at 42 of 42 tests. `node tools/check-bundle-config.mjs` reads PASS over 12 rows. Row a12's grep reads 0 for `initialization_script` in `src-tauri/src`, row a14 reads 0 card-field names in that directory and 0 `wry` entries in `src-tauri/Cargo.toml`, and row a5 reads 0 matches over 98 lines of the dependency tree. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows, `sh tools/check-licensing.sh` PASS over 6 crates and `sh tools/check-version.sh` PASS. Logs at `$HOME/tmp/bundle-check-nav.log`, `$HOME/tmp/lucia-nav-test3.log`, `$HOME/tmp/fmt-bundle-nav3.log`, `$HOME/tmp/shell-render-nav2.log`, `$HOME/tmp/tab-list-nav.log`, `$HOME/tmp/bundle-config-nav2.log` and `$HOME/tmp/operator-nav3.log`. |
+
+The previous CI run over `c78986e` failed on this file and the failure is recorded rather than fixed
+silently. The `tauri bundle (deb)` job reported `error[E0599]: no method named 'window' found for
+struct 'tauri::WebviewWindow<R>'` because `list_tabs` called `window.window().title()`. The
+`window()` accessor at `tauri-2.13.1/src/webview/mod.rs:1933` is on `Webview<R>` and not on
+`WebviewWindow<R>`; the correction is `WebviewWindow::title` at
+`tauri-2.13.1/src/webview/webview_window.rs:1979`, which delegates to the window it holds. That was
+the first compile read `list_tabs` had ever had, since task #30 landed it with no read on it and the
+root workspace excludes `src-tauri` (`Cargo.toml:16`). A local `cargo check` was run for this commit
+for the same reason: the nine commands had no read of any kind and pushing them unverified would
+have spent the runner on a known-unknown. The drive read 244,297,728 B available, so the target
+directory went on the root partition, which read 211,762,561,024 B in the same command, and nothing
+under `/mnt/cr8os-data` was written. The bundle job remains the read on the packed artifact.
+
+What this commit does not change. `src/` still holds no tab strip, no address bar and no status row,
+so the eleven commands have no front-end that calls them and the owner's report that opening Lucia
+shows an ACL entry and nothing else is not yet answered by this commit. Acceptance row a11's second
+half and row a13's second claim — that the address bar keeps what was typed — remain unlanded, and
+`docs/release-checklist.md` section 8 stays true as written. The status row cannot report a trust
+state in this increment: a tab is its own `WebviewWindow`, the grade goes into that window's
+document response headers, and the one way back to the front-end would be an initialization script,
+which row a12 refuses. `docs/navigation-plan.md` section 7 records that absence rather than leaving
+a reader to infer it.

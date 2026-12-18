@@ -33,9 +33,9 @@ mod wire;
 
 pub use cod::{resolve_conductor, CodOutcome};
 pub use layout::{place, LayoutError, Placement, EXTENT};
-pub use navigate::{dispatch, Family};
+pub use navigate::{address_of, dispatch, document_url, Family, SCHEME};
 pub use resolve::{Outcome, Resolver};
 pub use session::Session;
-pub use surface::{serve, Served};
+pub use surface::{serve, Served, CSP};
 pub use tabs::{tab_list, Tab};
 pub use wire::{payload, placements, DrawPayload};

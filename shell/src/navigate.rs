@@ -100,6 +100,36 @@ pub fn dispatch(resolver: &Resolver, url: &str) -> Family {
     }
 }
 
+/// The scheme Lucia serves its own documents on.
+///
+/// One name in one place: the binary registers its protocol handler under this constant and
+/// [`document_url`] builds a URL from it, so the two cannot drift. The name is this repository's
+/// product name and not an operator's, because a scheme is published in every document the bundle
+/// serves and in the origin a platform reports for it.
+pub const SCHEME: &str = "lucia";
+
+/// The URL a webview loads for a mesh address: Lucia's own scheme, with the typed address carried
+/// in the path.
+///
+/// The address is not encoded. A URL path admits `:` and `//` as literal characters, so
+/// `httqs://station.q/index` survives a parse as the path `/httqs://station.q/index` and
+/// [`address_of`] reads it back unchanged; a query survives beside it. Two bounds are measured
+/// rather than assumed and are recorded in `docs/navigation-plan.md` section 4: a fragment is not
+/// part of a request's path, so `#frag` is dropped, and a space is percent-encoded to `%20`,
+/// which is what a request line should carry anyway.
+pub fn document_url(address: &str) -> String {
+    format!("{SCHEME}://localhost/{address}")
+}
+
+/// The typed address a served document URL carries.
+///
+/// `path_and_query` is what the protocol handler reads off the request the webview made
+/// (`http::Uri::path_and_query`), which is the path plus `?query` and always begins with the `/`
+/// that separates it from the authority. Reading the path alone would drop a query.
+pub fn address_of(path_and_query: &str) -> &str {
+    path_and_query.strip_prefix('/').unwrap_or(path_and_query)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +163,15 @@ mod tests {
         proxy.port = port;
         Resolver::new(proxy, Trust::empty())
     }
+
+    /// The four addresses the mesh family takes, read from the `docs/navigation-plan.md` section 4
+    /// table: one per typed scheme the forwarder accepts, and one carrying a query.
+    const MESH: [&str; 4] = [
+        "httq://station.q/index",
+        "httqs://station.q/",
+        "http://station.q/index?q=1",
+        "httqs://station.q:80/index",
+    ];
 
     #[test]
     fn a_registry_name_in_each_scheme_the_forwarder_accepts_is_a_mesh_fetch() {
@@ -281,6 +320,50 @@ mod tests {
                 // answer, not a refusal, so the row's claim still holds.
                 Outcome::Answered { .. } => {}
             }
+        }
+    }
+
+    /// The pair the protocol handler reads with has to round trip. The handler rebuilds the typed
+    /// address from the request the webview made and then serves that address, so if the pair did
+    /// not agree, a mesh document would be served from a different address from the one the
+    /// operator typed and the bytes would be a second read rather than the read the dispatch
+    /// graded. This is the edit a9's claim depends on: one address, one connection.
+    #[test]
+    fn the_address_read_back_from_a_document_url_is_the_one_that_was_typed() {
+        let resolver = unlistened_resolver();
+        let prefix = format!("{SCHEME}://localhost/");
+        for url in MESH {
+            let document = document_url(url);
+            let path = document.strip_prefix(&prefix).unwrap_or_else(|| {
+                panic!("the document URL for {url} does not begin with {prefix}")
+            });
+            // A request the webview made carries the path with the `/` that separated it from the
+            // authority, which is the form `address_of` is given.
+            let request_path = format!("/{path}");
+            assert_eq!(address_of(&request_path), url);
+            assert_eq!(
+                dispatch(&resolver, address_of(&request_path)),
+                dispatch(&resolver, url),
+                "{url} did not come back as the family it was dispatched in"
+            );
+        }
+    }
+
+    /// A document URL is not an address the forwarder would take, which is why the handler rebuilds
+    /// the address rather than handing the request URI to `serve`. `dispatch` reads the scheme and
+    /// `lucia` is in neither set, so the document URL on its own would be refused with
+    /// `proxy_scheme_unsupported` and every mesh document would arrive blank.
+    #[test]
+    fn a_document_url_handed_to_the_dispatch_is_a_refusal_rather_than_a_mesh_fetch() {
+        let resolver = unlistened_resolver();
+        for url in MESH {
+            assert_eq!(
+                dispatch(&resolver, &document_url(url)),
+                Family::Refused {
+                    state: ProxyError::SchemeUnsupported.name()
+                },
+                "{url}"
+            );
         }
     }
 }
