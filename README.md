@@ -71,6 +71,13 @@ that grades it; the release-version gate and its self-test; and a Tauri bundle j
 summary. Nothing
 here has to be compiled locally.
 Results are on the Actions tab.
+Four gates run on this machine and in no CI job: `npm run test:tabs`, `npm run test:webview`,
+`npm run test:nav` and `npm run test:codfront`. The last of them builds
+`shell/examples/cod_json.rs` in a scratch copy under `TMPDIR`, grades eleven rows over the JSON that
+example emits, breaks the conductor renderer in four named places and requires the rows named for each
+to fail, then reads rows a15, a17, a18 and a19 of
+[docs/cod-integration-plan.md](docs/cod-integration-plan.md) in `tools/cod-rows-local.sh`, 42 reads
+each with a control that plants the edit the row refuses.
 When you do compile, point the output outside the tree:
 
 ```bash
@@ -102,21 +109,24 @@ appended to its draw queue; `list_tabs`, `create_tab`, `close_tab`, `focus_tab`,
 `go_back`, `go_forward`, `reload` and `get_url` hold, move and read windows; `resolve_conductor`
 reads a COD registry over loopback under a digest the operator types into the window and returns the
 conductor a share key resolves to as three fields; the handler serves a document on Lucia's own
-scheme. The page holds an address bar, a tab strip and a status row beside that canvas. It is built
-by CI, not here: acceptance row a6 of
+scheme. The page holds an address bar, a tab strip, a status row and a conductor row beside that
+canvas. It is built by CI, not here: acceptance row a6 of
 [docs/browser-shell-plan.md](docs/browser-shell-plan.md) is graded by the `bundle` job for the
 compile and by `tools/shell-render-local.sh` for the renderer, and the deb's digest is printed
 in that job's summary.
 
-The other half of the picture above is not finished. `shell/src/resolve.rs` resolves a `.q` name
-through the local forwarder and those bytes reach a webview. `shell/src/cod.rs` resolves a COD share
-key to a conductor and `resolve_conductor` returns it, but the page does not call the command yet:
-the gateway, pin and key fields are not in `src/`, so the conductor path is reachable from the
-bundle's invoke list and from `shell/examples/cod_json.rs` and not from a click. Persistence is
-absent: tabs live for the lifetime of the process and a card layout is written nowhere. Mode A of
+What is finished, and what is not. `shell/src/resolve.rs` resolves a `.q` name through the local
+forwarder and those bytes reach a webview, and the conductor path is reachable from a click:
+`shell/src/cod.rs` resolves a share key to a conductor, `resolve_conductor` returns the three
+fields, and `src/render/cod.js` turns the reply into the text and the colour the output row carries.
+`src/index.html` holds a gateway field, a registry-digest field and a share-key field, all three
+empty on load, and nothing in `src/` holds a gateway address or a digest — which is the ruling
+[docs/cod-integration-plan.md](docs/cod-integration-plan.md) section 3 records, and which row a18
+grades. What is not finished is persistence: tabs live for the lifetime of the process, a card
+layout is written nowhere, and a resolved conductor is held by the page for one call. Mode A of
 [ARCHITECTURE.md](ARCHITECTURE.md) has code in this repository as of 2026-12-18, in
-`src/render/nav.js` beside `src/render/cards.js`. The engine crates under `crates/` are complete
-and tested.
+`src/render/nav.js`, `src/render/cod.js` beside `src/render/cards.js`. The engine crates under
+`crates/` are complete and tested.
 
 The release line is `0.1.x`. [docs/release-checklist.md](docs/release-checklist.md) is the
 procedure that cuts one: the ten places a version is declared, the tag, the release notes, and

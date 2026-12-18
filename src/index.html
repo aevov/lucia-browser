@@ -48,6 +48,41 @@
     </header>
 
     <main>
+      <section class="conductor" aria-labelledby="conductor-heading">
+        <h2 id="conductor-heading">Conductor</h2>
+        <form id="conductor-form" class="conductor-form">
+          <label class="field-label" for="gateway">Gateway</label>
+          <input
+            id="gateway"
+            name="gateway"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="the address this session's gateway serves"
+          />
+          <label class="field-label" for="pin">Registry digest</label>
+          <input
+            id="pin"
+            name="pin"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="sha256 of the bytes it serves"
+          />
+          <label class="field-label" for="share-key">Share key</label>
+          <input
+            id="share-key"
+            name="share-key"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="the key to home"
+          />
+          <button type="submit">Resolve</button>
+        </form>
+        <p id="cod-status" class="report" role="status">No conductor has been resolved yet.</p>
+      </section>
+
       <section class="mesh" aria-labelledby="mesh-heading">
         <h2 id="mesh-heading">Mesh</h2>
         <div id="canvas" class="canvas"></div>
@@ -61,7 +96,10 @@
         Lucia draws from the Nara queue. The positions and colours here come from
         <code>browser_shell::payload</code>; nothing in this page invents a card. The address bar,
         the strip and the status row read <code>list_tabs</code> and the outcome string
-        <code>browser_shell::outcome</code> builds; nothing here invents an address.
+        <code>browser_shell::outcome</code> builds; nothing here invents an address. The conductor
+        row reads <code>resolve_conductor</code> and prints the family and the conductor identifier
+        it returned; this page holds no gateway address and no digest, both of which are the
+        operator's for the session.
       </p>
     </footer>
 

@@ -268,6 +268,7 @@ function grade(root, out) {
     [join(root, "src/index.html"), [/<style\b/i, /\sstyle\s*=\s*["']/i]],
     [join(root, "src/render/cards.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
     [join(root, "src/render/nav.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
+    [join(root, "src/render/cod.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
     [join(root, "src/main.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
   ];
   const unpainted = [];
@@ -451,6 +452,15 @@ const CASES = [
     row: "page-and-renderer-need-no-inline-style",
     file: "src/render/nav.js",
     text: (t) => `${t}\nexport const painted = document.createElement("li").setAttribute("style", "background: red");\n`,
+  },
+  {
+    // The same read for the conductor renderer, which the COD increment added to src/render/. It
+    // holds no DOM code at all today, so the break is what shows the list reads the file rather than
+    // passing because the file is empty of style writes.
+    name: "conductor-paints-an-inline-style",
+    row: "page-and-renderer-need-no-inline-style",
+    file: "src/render/cod.js",
+    text: (t) => `${t}\nexport const painted = document.createElement("p").setAttribute("style", "color: red");\n`,
   },
   {
     name: "capability-names-an-unknown-window",

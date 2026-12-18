@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //
 // The glue between this page and the commands `src-tauri/src/main.rs` exposes. It reads no field by
-// name: the draw payload is parsed by src/render/cards.js and the two navigation strings by
-// src/render/nav.js, whose rows tools/shell-render-test.mjs and tools/nav-front-test.mjs grade
-// against the text Rust writes.
+// name: the draw payload is parsed by src/render/cards.js, the two navigation strings by
+// src/render/nav.js and the conductor reply by src/render/cod.js, whose rows
+// tools/shell-render-test.mjs, tools/nav-front-test.mjs and tools/cod-front-test.mjs grade against
+// the text Rust writes.
 //
 // One piece of state lives here and nowhere else: `selected`, the label of the window the strip
 // holds. It is null before a tab is opened and stays null across a refusal, because a refusal
@@ -12,6 +13,7 @@
 
 import { paint } from "./render/cards.js";
 import { barValue, paintStrip, statusText } from "./render/nav.js";
+import { codState, codText, readCod } from "./render/cod.js";
 
 const canvas = document.getElementById("canvas");
 const report = document.getElementById("report");
@@ -27,10 +29,16 @@ const back = document.getElementById("back");
 const forward = document.getElementById("forward");
 const reload = document.getElementById("reload");
 
+const conductorForm = document.getElementById("conductor-form");
+const gateway = document.getElementById("gateway");
+const pin = document.getElementById("pin");
+const shareKey = document.getElementById("share-key");
+const codStatus = document.getElementById("cod-status");
+
 const invoke =
   window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core.invoke : null;
 
-// What the page says when it is not inside the bundle. One sentence for all three handlers that
+// What the page says when it is not inside the bundle. One sentence for all four handlers that
 // would otherwise reach `invoke`: a TypeError from a missing function tells an operator nothing
 // about why the window holds no list, and the load path below already says this.
 const OUTSIDE = "This page is the shell's front-end: open it inside the Lucia bundle.";
@@ -144,6 +152,48 @@ async function step(command) {
   await showAddress();
 }
 
+/// Read the registry the operator's gateway serves under the digest they typed, and home the key
+/// they typed. All three are the operator's for this session: the page holds no gateway address and
+/// no digest of its own, which is acceptance row a18's read over `src/`, and the reply it gets back
+/// is parsed by src/render/cod.js rather than by the navigation reader, which refuses this key set.
+async function resolveConductor(event) {
+  event.preventDefault();
+  if (invoke === null) {
+    say(codStatus, "refused", OUTSIDE);
+    return;
+  }
+  const url = gateway.value.trim();
+  const digest = pin.value.trim();
+  const key = shareKey.value.trim();
+  if (url === "") {
+    say(codStatus, "refused", "Type the gateway address first.");
+    return;
+  }
+  if (digest === "") {
+    say(codStatus, "refused", "Type the registry digest first.");
+    return;
+  }
+  if (key === "") {
+    say(codStatus, "refused", "Type a share key first.");
+    return;
+  }
+  let reply;
+  try {
+    reply = await invoke("resolve_conductor", { url, pin: digest, key });
+  } catch (error) {
+    say(codStatus, "refused", String(error));
+    return;
+  }
+  if (readCod(reply) === null) {
+    say(codStatus, "refused", "The command returned text this page does not read.");
+    return;
+  }
+  say(codStatus, codState(reply), codText(reply));
+  // None of the three fields is cleared, whatever the reply said. A refusal's state is the evidence
+  // the operator reads to correct one of them, and the digest is a claim they carry between
+  // sessions, so clearing a field would destroy the text they would edit.
+}
+
 async function run(event) {
   event.preventDefault();
   const program = script.value.trim();
@@ -161,6 +211,7 @@ async function run(event) {
 
 form.addEventListener("submit", run);
 addressForm.addEventListener("submit", open);
+conductorForm.addEventListener("submit", resolveConductor);
 back.addEventListener("click", () => step("go_back"));
 forward.addEventListener("click", () => step("go_forward"));
 reload.addEventListener("click", () => step("reload"));
@@ -168,6 +219,7 @@ reload.addEventListener("click", () => step("reload"));
 if (invoke === null) {
   say(report, "refused", OUTSIDE);
   say(status, "refused", OUTSIDE);
+  say(codStatus, "refused", OUTSIDE);
 } else {
   refreshStrip().catch(() => {
     say(status, "refused", "The binary holds no window list: open it inside the Lucia bundle.");

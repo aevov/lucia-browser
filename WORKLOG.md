@@ -944,3 +944,48 @@ The front-end half is task #38 and is not in this commit. No file under `src/` c
 calls `resolve_conductor` yet, rows a15 to a19 have no instrument for their front-end reads, and
 `tools/cod-front-local.sh` and `tools/cod-front-test.mjs` are still to land. The bundle command is
 reachable from the invoke list and from the example, and not from a click.
+
+## 2026-12-18 — the conductor row, the reader that could not be shared, and three instrument defects landing found (task #38)
+
+The front-end half of the COD increment landed over thirteen paths, and three of the defects it found
+were in the instruments rather than in the page. The renderer could not be a call to
+`src/render/nav.js`'s `readOutcome`: that function refuses a key set of `family`, `label` and `state`
+and a family list of `mesh`, `external` and `refused`, and this reply carries `cip` with two of its
+three families absent from that list, so `readOutcome` returns null for every one of them and the
+single shared word `refused` is a spelling overlap and not a shared value. `src/render/cod.js` is
+therefore its own reader. Row a17's first read then failed on the page's own comment: the rule-2 note
+in that file named the field the row refuses, so `grep -REwn cod_url src/` read 1 on a file that
+prints no address. The comment was reworded and no line moved, rather than the read narrowed, because
+a narrowed read would have stopped grading the file the row is about. The a15 call-site read then read
+0 over a tree that carries the call: `grep -REn 'browser_shell::resolve_conductor('` is an ERE pattern
+and an unescaped `(` opens a group, grep errored, and the `2>/dev/null` in the helper turned the error
+into a zero, so escaping the parenthesis was the repair and not relaxing the read. The third defect is
+in POSIX sh, which has no `local`: the helper `check_copy` in `tools/cod-rows-local.sh` took its
+parameters positionally, so its second parameter overwrote the caller's loop variable and copies 2 to
+4 compared against `the-plant` on every iteration, reporting false failures on three controls that had
+in fact applied. Every parameter in that helper is now prefixed `copy_`, the reason is a comment in
+the file, and the plant counter moved to a separate `slot` variable because `fired + 1` reuses a slot
+when a plant fails.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #38 The front-end half | `src/render/cod.js` is new, 87 lines: `FIELDS`, `FAMILIES`, `readCod`, `codText` and `codState`, with a header comment carrying the three rules and the reason the file is not a call to `readOutcome`. `src/index.html` goes from 70 to 108 lines: `<section class="conductor">` at `:51` holds a three-field form at `:53` — gateway, registry digest, share key, all three empty on load — and the output row `#cod-status` at `:83`, between the canvas and the mesh section at `:86`. `src/main.js` goes from 177 to 229 lines: the import at `:16`, the element reads at `:32`, `resolveConductor` at `:159` which trims all three fields, refuses an empty one before any call and clears none of them whatever the reply said, and the submit binding at `:214`. `src/styles.css` gains 62 lines and removes none. `package.json` gains `test:codfront` and carries it in `check` between `test:webview` and `test:nav`, which keeps section 5's own claim about the ordering true without editing section 5. `tools/check-bundle-config.mjs` gains `src/render/cod.js` in `inlineForms` and one self-test case, `conductor-paints-an-inline-style`, which is what shows that path reads the file rather than passing because the file holds no DOM code today. | `node tools/check-bundle-config.mjs` reads PASS over 13 rows and its self-test PASS over 16 breaks. `sh tools/cod-front-local.sh` reads PASS and exits 0: the page imports `./render/cod.js`, 1 matching line in `src-tauri/src` calls `browser_shell::cod_outcome`, the read over that pattern falls to 0 on a copy carrying a `format!`-built reply while that copy still carries 1 call, the control reads 11 rows over the emitted payload, and the four breaks move 1, 1, 2 and 3 rows each named. `sh tools/document-webview-local.sh` still reads PASS over 3 rows. `cargo test -p browser-shell --locked` reads 46 passed, 0 failed. The page was not opened in a window: building the bundle locally is the owner's standing instruction to avoid, so no figure in this row is a visual read and the renderer is graded headlessly over the JSON `shell/examples/cod_json.rs` emits. |
+| #38 The four row instruments and the check wiring | `tools/cod-front-test.mjs` is new, 336 lines and 11 rows. Seven read the reply with their own `JSON.parse` and grade what the command returned; four read it through `src/render/cod.js` and grade what the page reads, so a renderer that refuses a family the command sent fails its own rows and leaves the emit's rows green. Row 11 feeds three strings that are not from the payload, the third being the navigation outcome shape, which is the claim `src/render/nav.js` cannot grade. `tools/cod-front-local.sh` is new, 281 lines: 7 cells and one compile, with `CARGO_TARGET_DIR` under `TMPDIR`. `tools/cod-rows-local.sh` is new, 372 lines and 42 reads with no compiler: 7 for a15, 7 for a17, 21 for a18 and 7 for a19, each read carrying a control that plants the edit the row refuses in a scratch copy. Two reads were scoped after measuring rather than by assumption: a17's third read is `awk '/^pub fn cod_outcome/,/^}/'` because the token appears on eight lines of `shell/src/cod.rs` the row does not refuse, and a17's first read is a word match because the eight lines it does refuse include the renderer's comment. a18 refuses four patterns and not the bare word `localhost`, which reads 4 today on lines describing a custom-scheme origin. `docs/cod-integration-plan.md` goes from 384 to 459 lines as the third amendment: section 1's front-end paragraph in the present tense with the current reads, section 4's citation repaired, section 5 naming the gate and the 42 reads, sections 6 and 8 updated, and section 9 new. `README.md`, `ARCHITECTURE.md` and `CONTRIBUTING.md` describe the conductor row and the four local-only gates, and CONTRIBUTING item 6's figures are repaired to thirteen rows and sixteen breaks, the counts its own instrument prints. | `TMPDIR=$HOME/tmp/lucia-cod-scratch sh tools/cod-rows-local.sh` reads 42 `ok` lines and PASS, exit 0, including `the-front-end-names-no-cod-url-field: 0`, `the-page-names-no-localhost-url: 0`, `the-page-names-no-64-character-hex-string: 0`, `the-four-controls-applied: 4` and `the-control-plants-both-files: 2`. `sh tools/shell-mutants.sh` reads PASS with the control at 46 of 46 and 14 mutants each moving exactly the rows named, exit 0, the four COD mutants among them at 2, 1, 1 and 1 rows. `sh tools/shell-render-local.sh` reads PASS over 8 rows, `sh tools/tab-list-local.sh` over 4 and `sh tools/nav-front-local.sh` over 10. `cargo test --workspace --locked` reads 183 passed, 0 failed over 14 `test result:` lines. `cargo clippy --workspace --all-targets --locked -- -D warnings` reads 0 lines matching `^warning` or `^error`. `cargo check --manifest-path src-tauri/Cargo.toml` finishes in 1m 47s with no warning line. `cargo fmt --all --check` exits 0. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows. The build ran on the root partition: at the stamp 2026-12-18T22:45:08Z the drive source read `/dev/sda1` with 234,336,256 B available and `/` read 205,475,004,416 B, so `TMPDIR` was `$HOME/tmp/lucia-cod-scratch`. Logs at `$HOME/tmp/lucia-cod-scratch/verify.log`, `mutants-full.log`, `front-gates.log` and `rows-renamed.log`. |
+
+What the frozen row above now covers. The task #37 section ends by recording that rows a15 to a19 had
+no instrument for their front-end reads and that the bundle command was reachable from the invoke list
+and from the example and not from a click. Both are closed here: a16 is read by
+`tools/cod-front-test.mjs` over the emit, a15, a17, a18 and a19 by `tools/cod-rows-local.sh`, and the
+command is reachable from a click through `#conductor-form`. That section stays as written and this
+paragraph is the record it owed.
+
+Two citations moved by this landing and are named in section 9 of the plan rather than repaired here.
+`docs/navigation-plan.md:117` cites `src/main.js:16` for the `window.__TAURI__.core.invoke` read, which
+is at `:39` now, and `WORKLOG.md:826` cites `src/main.js:111-112` for the typed text handed to
+`create_tab` or `navigate`, which is at `:119-120` now. Both are dated records and stay frozen. The
+citation this landing did repair is section 4's, where `src/main.js:122` became `:130`.
+
+What is still open after this commit is section 7 of the plan and is unchanged by it: no signing key in
+the page, no remote persistence, a resolved conductor held by the page for one call, and the two scheme
+decisions `docs/navigation-plan.md` section 7 records. Neither half of `npm run test:codfront` runs in
+CI, so the compile read for the deb is the `bundle` job and the front-end reads are this machine's.

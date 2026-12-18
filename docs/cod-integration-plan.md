@@ -13,7 +13,9 @@ built: of its nineteen branches, ten render text carrying a literal quote charac
 serialised and not spliced with `format!`, which would end the `state` field early and hand the page a
 string its `JSON.parse` rejects. And `shell/src/` gains one function rather than changing nothing,
 because a serialiser the bundle command held alone would let the example grade a string the command
-does not return.
+does not return. A third amendment followed task #38 landing the front-end half: section 1 records the
+two front-end reads as they stand now, section 5 names the instrument the four row gates landed as, and
+section 9 records what was read after the landing.
 
 ## 1. What the tree has today
 
@@ -57,11 +59,19 @@ comment, to this plan and to `crates/cod-client/src/gateway.rs:17`, and `cod_out
 `resolve_conductor` carry `cod` only inside a longer word. `grep -rn cod src-tauri/src/main.rs`
 returns 5 lines — `:150`, the word "accepted" inside an `expect`, then `:339`, `:341`, `:345` and
 `:350`, the last of them `Ok(browser_shell::cod_outcome(&outcome))`. On the front-end side nothing
-moved: `grep -rnw cod src/` still returns 0 lines and `grep -rn cod src/` still returns six, every one
-inside a longer word — "code" and "encoder" across `src/index.html`, `src/render/nav.js` and
-`src/styles.css`. So the bundle half of the conductor path is reachable from a window an operator can
-open and the front-end half is not, which is task #38. That is the gap this increment closes, and it
-is the integration the owner described as already in place.
+moved when that command landed: `grep -rnw cod src/` returned 0 lines and `grep -rn cod src/` returned
+six, every one inside a longer word — "code" and "encoder" across `src/index.html`, `src/render/nav.js`
+and `src/styles.css`. The bundle half was then reachable from a window an operator can open and the
+front-end half was not, which was task #38. That is the gap this increment closes, and it is the
+integration the owner described as already in place.
+
+Task #38 landed the front-end half, and both front-end reads moved with it: `grep -rnw cod src/` now
+returns 10 lines and `grep -rn cod src/` returns 29. All ten name a path or an identifier — the import
+at `src/main.js:16`, the `codStatus` element at `:36`, the output row at `src/index.html:83`, and the
+references to this plan inside `src/render/cod.js`'s header comment — and none carries a gateway
+address or a digest, which is row a18's read over the same directory. The bundle-side reads did not
+move: `grep -rnw cod src-tauri/src/` still returns 2 lines and `grep -rn cod src-tauri/src/` still
+returns 5, because the front-end added no file there.
 
 On this host the registry exists. The operator's checkout carries a canonical registry and a sync
 tool that derives one registry per consumer from it and writes the derived files under a sites root
@@ -189,7 +199,7 @@ its own reader rather than reusing that one, which is the function section 5 pla
 the single shared word, `refused`, is a spelling overlap and not a shared value.
 
 `ok` and `refused` are the status row's state and not a family, which the first draft of this
-paragraph took for one. `src/main.js:122` derives the state from the family with
+paragraph took for one. `src/main.js:130` derives the state from the family with
 `read.family === "refused" ? "refused" : "ok"`, `src/styles.css:121` colours on the `data-state`
 attribute, and the text beside it comes from `src/render/nav.js:97`'s `statusText`, which prints
 `refused: ${read.state}` for a refusal and the family name otherwise. This row prints the family and
@@ -267,6 +277,15 @@ Node script grades the JSON. The gate's mutation rows break the front-end render
 Rust path, because the Rust path is already broken by the four mutants in `tools/shell-mutants.sh`,
 two of them new with `cod_outcome`.
 
+`tools/cod-rows-local.sh` is new and carries rows a15, a17, a18 and a19, which section 8's last
+paragraph left as one script or three. It prints 42 reads: seven over the bundle's call site with two
+controls, seven over the three `cod_url` subjects with one plant per subject, twenty-one over the four
+page patterns with one plant per spelling, and seven over the tracked paths with a scratch git
+repository as its control. It runs no compiler. Two of its reads are narrower than section 6's first
+draft and both are recorded there: a17's third read is scoped to `cod_outcome`'s body because the name
+appears on eight lines of `shell/src/cod.rs` the row does not refuse, and a18's four patterns are named
+because the bare word `localhost` is carried by four lines describing a custom-scheme origin.
+
 `tools/check-no-operator-name.sh` is unchanged and must still read 4 rows over the new text; a19 is
 its neighbour, not a replacement.
 
@@ -307,20 +326,31 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   Fails when either half changes: the front-end rendering a URL, or the serialiser adding one. The
   reason is two-fold and section 4 gives both — the value is a mesh URL, which PROTOCOLS.md section
   5.4 keeps out of this repository, and it is unvalidated text from the registry document, which a
-  `format!`-built JSON string would carry into a quoted field. Graded by two reads, one over `src/`
-  and one over `src-tauri/src/` and `shell/src/cod.rs`, each requiring 0 matching lines and each with
-  a control that plants the edit in a scratch copy.
-- a18 — the page holds no gateway address and no pin. `src/` names no `http://127.0.0.1` literal, no
-  hostname and no 64-character hex string. Fails when either input is hard-coded, because a
-  hard-coded pin is a claim about bytes nobody re-verified and a hard-coded gateway puts the
-  operator's service layout in a public repository. Graded by a read with one control per half, so a
-  planted address trips the first and a planted digest trips the second.
+  `format!`-built JSON string would carry into a quoted field. Graded by three reads, one over `src/`,
+  one over `src-tauri/src/`, and one over the body of `cod_outcome` in `shell/src/cod.rs`, each
+  requiring 0 matching lines and each with a control that plants the edit in a scratch copy. The third
+  read is scoped to that function's body and not to the file, because the name appears on eight lines
+  of the file today — the doc comment at `:29`, the `Resolved` variant's field at `:33`, `home` at
+  `:60`, the doc comment above the function at `:78`, and four lines of the test module — and the edit
+  the row refuses, the serialiser adding the field to the string it builds, is inside the body.
+- a18 — the page holds no gateway address and no pin. `src/` names no `127.0.0.1` literal, no `[::1]`
+  literal, no `http://localhost` literal and no 64-character hex string. Fails when either input is
+  hard-coded, because a hard-coded pin is a claim about bytes nobody re-verified and a hard-coded
+  gateway puts the operator's service layout in a public repository. The four patterns are the
+  spellings a hard-coded loopback gateway can take, and the length a sha256 renders as. The bare word
+  `localhost` is not one of them: four lines of the tree carry it today, `src/main.js:62-63` and
+  `src/render/nav.js:16-17`, describing the origin a custom-scheme document has on each platform, and
+  no edit to the three new fields moves those lines. A generic scheme read is not one either, because
+  `src/index.html:22` carries `httqs://station.q/index` as the address field's placeholder, so that
+  read would grade a line this row does not grade. Graded by a read with one control per spelling, so
+  a planted address trips its own pattern and the other three stay at 0.
 - a19 — the increment commits no registry and no digest of the operator's row set. No tracked file
   under `src/`, `shell/src/` or `src-tauri/src/` carries a 64-character hex string, and no tracked
   file anywhere in the repository is named `registry.json`. Fails when a fixture derived from the
   operator's registry is committed, because a derived file still carries the `cip` set and the ring
   order, which is the row set in a different spelling. Graded by a read over the tracked paths, with
-  a control that plants one file in a scratch copy. The three directories read 0 today and the
+  a control that plants two files in a scratch git repository: one named `registry.json` and one
+  carrying a 64-character hex string. The three directories read 0 today and the
   repository tracks no `registry.json`, so the control is what makes the read a grade rather than an
   absence.
 
@@ -363,11 +393,11 @@ a10 landed is what makes that absence visible rather than silent.
 
 | Row | Instrument | Runs where |
 | --- | --- | --- |
-| a15 | a read over `src-tauri/src` requiring the call site to pass a pin expression, with one control per edit planted | this machine |
+| a15 | `tools/cod-rows-local.sh`: a read over `src-tauri/src` requiring the call site to pass a pin expression, with one control per edit planted | this machine |
 | a16 | `tools/cod-front-local.sh` over `shell/examples/cod_json.rs`, grading `tools/cod-front-test.mjs`, plus a read over `src-tauri/src` | this machine |
-| a17 | two reads, one over `src/` and one over `src-tauri/src/` and `shell/src/cod.rs`, each requiring 0 matching lines with a control | this machine |
-| a18 | a read over `src/` with one control per half | this machine |
-| a19 | a read over the tracked paths with a control planting one file | this machine |
+| a17 | `tools/cod-rows-local.sh`: three reads, one over `src/`, one over `src-tauri/src/` and one over the body of `cod_outcome` in `shell/src/cod.rs`, each requiring 0 matching lines with a control | this machine |
+| a18 | `tools/cod-rows-local.sh`: a read over `src/` with one control per spelling | this machine |
+| a19 | `tools/cod-rows-local.sh`: a read over the tracked paths with a control planting two files | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 | the Rust path's own rows | `cargo test -p browser-shell --locked` and the four mutants in `tools/shell-mutants.sh` | this machine |
 
@@ -377,9 +407,55 @@ test:codfront` is the chain that runs the example and the Node test. The four mu
 and the last two are new with the second amendment. The shell suite reads 46 rows, seven of them over
 `shell/src/cod.rs`.
 
-Rows a15, a17, a18 and a19 are reads over text and can share one gate script; the navigation
-increment's `tools/document-webview-local.sh` is the pattern, one `PATTERN`-style discipline per row
-and a control per break. Whether they land as one script or three is an implementation choice and
-this plan does not fix it. The table follows the pattern `docs/navigation-plan.md` section 8 names:
-each row is read by a named instrument, and the one read that cannot run here says so and names where
-it runs instead.
+Rows a15, a17, a18 and a19 are reads over text and share one gate script, `tools/cod-rows-local.sh`,
+which follows the navigation increment's `tools/document-webview-local.sh`: one discipline per row and
+a control per break. It prints 42 reads and runs no compiler, so it reads green on a machine that has
+never built the bundle. `npm run test:codfront` runs it after `tools/cod-front-local.sh`, and `check`
+carries the pair between `test:webview` and `test:nav`. The table follows the pattern
+`docs/navigation-plan.md` section 8 names: each row is read by a named instrument, and the one read
+that cannot run here says so and names where it runs instead.
+
+## 9. What landed, and what was read after it
+
+The front-end half landed over thirteen paths, plus the row in `WORKLOG.md` that records it. Four are
+new: `src/render/cod.js`, `tools/cod-front-local.sh`, `tools/cod-front-test.mjs` and
+`tools/cod-rows-local.sh`. Nine changed: `src/index.html`, `src/main.js`, `src/styles.css`,
+`package.json`, `tools/check-bundle-config.mjs`, `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md` and
+this file.
+
+The page was not opened in a window. Building the bundle locally is what the owner's standing
+instruction rules out, and the `bundle` job is the compile read that produces a deb, so no figure in
+this record is a visual read of the conductor section. What grades it is `tools/cod-front-test.mjs`
+over the JSON `shell/examples/cod_json.rs` emits, which runs the same two calls `resolve_conductor`
+runs. A renderer that prints the wrong word or the wrong colour fails a row there. Whether the row is
+legible on screen is read by no instrument in this repository, and no row in section 6 claims it is.
+
+| Read | Figure | Where it runs |
+| --- | --- | --- |
+| `tools/cod-front-local.sh` | PASS: 11 rows on the control, and the four breaks move 1, 1, 2 and 3 rows each | this machine |
+| `tools/cod-front-test.mjs` | 11 rows: seven read the reply the command wrote, four read it through `src/render/cod.js` | run by the gate above |
+| `tools/cod-rows-local.sh` | PASS over 42 reads and exit 0: 7 for a15, 7 for a17, 21 for a18, 7 for a19 | this machine |
+| `cargo test -p browser-shell --locked` | 46 passed, 0 failed | this machine |
+| `tools/shell-mutants.sh` | PASS: control 46 of 46, and 14 mutants each moving exactly the rows named | this machine |
+| `tools/shell-render-local.sh` | PASS over 8 rows | this machine |
+| `tools/tab-list-local.sh` | PASS over 4 rows | this machine |
+| `tools/nav-front-local.sh` | PASS over 10 rows | this machine |
+| `node tools/check-bundle-config.mjs` | PASS over 13 rows, and its self-test PASS over 16 breaks | this machine |
+| `sh tools/check-no-operator-name.sh` | PASS over 4 rows | this machine |
+| `cargo test --workspace --locked` | 183 passed, 0 failed over 14 `test result:` lines | this machine |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 lines matching `^warning` or `^error` | this machine |
+| `cargo check --manifest-path src-tauri/Cargo.toml` | finished in 1m 47s with no warning line | this machine |
+| `cargo fmt --all --check` | exit 0 | this machine |
+| the deb compile | the `bundle` job of the CI workflow | the runner |
+
+Three citations moved because `src/main.js` grew. Section 4's read of the state derivation is the one
+this landing repairs: `src/main.js:122` became `:130`, where `say(status, read.family === "refused" ?
+"refused" : "ok", statusText(outcome))` sits. The other two are dated records that stay frozen and are
+named here rather than edited: `docs/navigation-plan.md:117` cites `src/main.js:16` for the
+`window.__TAURI__.core.invoke` read, which is at `:39` now, and `WORKLOG.md:826` cites
+`src/main.js:111-112` for the typed text handed to `create_tab` or `navigate`, which is at `:119-120`
+now. The file is 229 lines; `docs/navigation-plan.md` section 1 records 52, the count before task #32
+landed the address bar.
+
+Section 7 is unchanged by the landing. This increment holds no signing key, ships no remote
+persistence, and leaves the two scheme decisions `docs/navigation-plan.md` section 7 records open.

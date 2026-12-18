@@ -334,3 +334,65 @@ main {
 .footer-text code {
   color: var(--cyan);
 }
+
+/* The conductor row: three inputs the operator fills each session, and the one row that prints what
+   `resolve_conductor` returned. It is appended after the blocks above so the line numbers this
+   repository's documents cite do not move, and it carries the footer rule's hues rather than the
+   address field's cyan, so no single hue carries the page. */
+.conductor {
+  margin: 0 0 1.4rem;
+}
+
+.conductor h2 {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.conductor-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.conductor-form input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--ink);
+  color: var(--text);
+  font: inherit;
+}
+
+.conductor-form input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+  border-color: var(--gold);
+}
+
+.conductor-form button[type="submit"] {
+  padding: 0.5rem 1.1rem;
+  border-radius: 6px;
+  border: 1px solid var(--gold);
+  background: rgba(255, 204, 0, 0.16);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conductor-form button[type="submit"]:hover {
+  background: rgba(255, 204, 0, 0.28);
+}
+
+/* `.report` takes its grid-area from `.bar`'s template at :43, and this section is not that grid,
+   so the property has no effect here and the margin is the row's own. */
+.conductor .report {
+  margin: 0.6rem 0 0;
+}

@@ -29,8 +29,13 @@ The tab strip, the address bar and the status row are in this repository as of 2
 returns and `src/main.js` binds them to `list_tabs` and the nine window commands. The document
 surface is there too: `src-tauri/src/main.rs` registers an asynchronous protocol handler on the
 scheme `browser_shell::SCHEME` names, and that handler calls `browser_shell::serve`, so the bytes
-`Resolver::fetch` read reach a webview on Lucia's own scheme. The COD resolution path in
-`shell/src/cod.rs` reaches the command `resolve_conductor`, which the page does not call yet.
+`Resolver::fetch` read reach a webview on Lucia's own scheme. The COD resolution path is complete on
+both halves: `shell/src/cod.rs` resolves a share key to a conductor, `resolve_conductor` returns the
+family, the `cip` and the state, and `src/render/cod.js` reads those three names into the text and
+the colour of a conductor row in `src/index.html`. The page holds no gateway address and no registry
+digest; the operator types both into the window for the session, which
+[docs/cod-integration-plan.md](docs/cod-integration-plan.md) section 3 records as the owner's ruling
+and row a18 grades.
 
 ### 🌌 Mode B: Nara Spatial Mesh (Spatial Canvas)
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
