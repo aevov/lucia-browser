@@ -674,3 +674,48 @@ locators in the task #31 section above are now a few lines off, since `src-tauri
 from 363 to 367 lines and `shell/src/navigate.rs` from 369 to 479; that section is a dated record and
 is not rewritten. `tools/tab-list-local.sh` still has no script in `package.json`, which is pre-existing
 and not changed here.
+
+## 2026-12-18 — the mutation gate's named-row count, and the instrument the check chain did not carry (task #33)
+
+The CI read over `cb8ffcb` arrived after that commit was pushed, and it is red in one job of ten. Run
+50385470644 completed as a failure with `browser shell mutation rows` at the step `every mutant moves
+exactly the rows named for it`, reading `FAIL authority-only-dispatch: 3 rows failed and 2 were named`.
+The other nine jobs were green, `tauri bundle (deb)` among them, and that bundle job is the compile read
+on the packed artifact which task #32's section above held back for a later filing: the tree compiles and
+bundles at `cb8ffcb`. The control in the same run read 45 of 45 tests passing, so the three rows task #32
+added to `shell/src/navigate.rs` were in the suite and green.
+
+The third row is reproduced here rather than assumed. A scratch copy under `/tmp` took the same
+substitution the cell applies, which replaces the `if forwarder_accepts_scheme(scheme)` block inside the
+authority branch with an unconditional `return Family::Mesh`, and `cargo test -p browser-shell --locked
+--no-fail-fast` read `test result: FAILED. 42 passed; 3 failed`, naming
+`a_registry_name_typed_with_https_is_refused_rather_than_rewritten`,
+`every_refusal_names_the_state_the_forwarder_would_have_returned` and
+`the_string_a_command_returns_carries_the_name_and_the_state_the_dispatch_named`. That last one is the row
+task #32 added at `shell/src/navigate.rs:408`. It lists `https://{NAME}/` among the addresses it reads as
+refusals and requires `family.refusal()` to return a state for each, so a dispatch that answers that
+address with the mesh family leaves it reading `None` and panicking on an address that loaded nothing. The
+row sees the rule it is for; the count the gate named was the stale figure, and the repair is the count
+and the name.
+
+No document pins that count, so nothing else changes. `docs/navigation-plan.md:310` says the mutant
+`authority-only-dispatch` is the edit row a8 names and states no row count, and `docs/navigation-plan.md:15`
+is a dated status paragraph about task #28's two mutants rather than about rows per mutant, so it stays
+true as written and is not rewritten.
+
+The gap that let a red run through is the second half of this unit. `npm run check` did not carry
+`mutants:shell`: the chain read `fmt:check`, `lint`, `test:version`, `test:bundle`, `test`, `test:cod`,
+`test:qns`, `test:engine`, `test:render`, `test:nav` and `test:licensing`, so a change to a test row under
+`shell/` could leave the local chain green and CI red, which is what happened. `mutants:shell` is inserted
+after `npm test`, the suite its own control reads. The same read shows `test:names` in no chain and in no
+CI job: the run over `cb8ffcb` carries a license boundary job and a one release version job and no
+operator-name job. That absence is recorded here and not changed, because it is a second gap and this unit
+was opened for the first.
+
+What this commit does not change. No file under `shell/src` or `src/` is touched, so the suite task #32
+landed is the suite this unit grades. The page is still verified by loading it over HTTP with the two emits
+fetched rather than inside a webview, and the proprietary tree's `esu` package is still unbuilt.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #33 The mutation gate's named-row count | `tools/shell-mutants.sh` raises the `authority-only-dispatch` cell from 2 named rows to 3, adding `navigate::tests::the_string_a_command_returns_carries_the_name_and_the_state_the_dispatch_named`, and its comment names run 50385470644, the row task #32 added and why that row moves; `package.json` `check` gains `npm run mutants:shell` between `npm test` and `npm run test:cod`. | `sh tools/shell-mutants.sh` reads PASS with the control at 45 of 45 and thirteen mutants each moving exactly the rows named, `authority-only-dispatch: 3 rows fail, each named`, exit 0, log `$HOME/tmp/shell-mutants-front.log`. The reproduction read `test result: FAILED. 42 passed; 3 failed` over the three names above. `npm run check` after both edits reads exit 0 over 724 lines and 40,983 bytes, log `$HOME/tmp/npm-check-front-repair.log`: 332 tests passed over 26 `test result:` lines with 0 failed, and PASS for release version, version self-test 6 breaks, bundle config 12 rows, bundle config self-test 14 breaks, shell mutants 45 of 45, shell render 8 rows, nav front-end 10 rows, license boundary 6 crates and licensing 7 of 7. A scan of that log for `^FAIL`, `^error`, `error[` or `failed` reads 26 lines and every one is a `test result: ok. N passed; 0 failed` line. `node tools/check-bundle-identity.mjs` and its `self-test` belong to the proprietary tree and are not run here. |

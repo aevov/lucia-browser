@@ -398,9 +398,14 @@ fi
 # a8 — the authority alone. `Resolver::owns` reads `Target`'s authority and never the scheme, so
 # a dispatch that asked only that question routes `https://station.q/` to the mesh family and then
 # reports no finding for it, which is the edit `docs/navigation-plan.md` section 6 names as the one
-# that breaks a8. Two rows move: the one that reads the disagreement between `owns` and the
-# dispatch, and the one that hands every refusal to the crate which owns the rule and requires the
-# two names to agree.
+# that breaks a8. Three rows move: the one that reads the disagreement between `owns` and the
+# dispatch, the one that hands every refusal to the crate which owns the rule and requires the
+# two names to agree, and the one that reads the string a command returns for `https://station.q/`
+# and requires it to carry the state the dispatch named. The third moved with task #32, which added
+# that row: it lists the same addresses as refusals, so a dispatch that answers `https://station.q/`
+# with the mesh family leaves it reading `None` from `Family::refusal` and panicking on the address
+# that loads nothing. CI run 50385470644 over cb8ffcb read this cell at "3 rows failed and 2 were
+# named", which is the read that named the third row here.
 authority_from=$(cat <<'FROM'
     if resolver.proxy().canonical_host(&target.authority).is_some() {
         return if forwarder_accepts_scheme(scheme) {
@@ -425,9 +430,10 @@ if restore_pristine && apply_mutant navigate.rs "$authority_from" "$authority_to
         tail -6 "$scratch/authority-only-dispatch.out" | sed 's/^/       /'
         fail=1
     else
-        grade_mutant authority-only-dispatch 2 \
+        grade_mutant authority-only-dispatch 3 \
             navigate::tests::a_registry_name_typed_with_https_is_refused_rather_than_rewritten \
-            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned
+            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned \
+            navigate::tests::the_string_a_command_returns_carries_the_name_and_the_state_the_dispatch_named
     fi
 else
     echo "FAIL authority-only-dispatch: the substitution did not apply to shell/src/navigate.rs"
