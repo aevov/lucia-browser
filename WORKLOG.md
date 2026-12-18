@@ -1141,3 +1141,117 @@ CI run 50410413542 for `7efa261` reads `completed success` on the job this pass 
 published documents claim about the tree", which is the read the previous section owed and could not
 carry: a landing cannot report the run its own push started. The remaining jobs were still running at
 this append.
+
+## 2026-12-18 — the tag, the release and the artifact read (task #14)
+
+The owner's instruction was to tag `v0.1.0` and create the release. Both are done, in the order
+`docs/release-checklist.md` sections 4, 5 and 6 leave them, and the tag was held until the run for
+the commit it names read `completed success`.
+
+The tag. Annotated `v0.1.0` over `d86ac35` and pushed: the tag object reads
+`630ba4289c3170e00b45954c684607a41ae501c5` and `^{}` reads
+`d86ac355229b4bd87216269db10060454061e656`. Run 50410882768 for `d86ac35` read `completed success`
+on all 11 jobs, the seven job keys with `rust` expanded to its five matrix entries, and no job read
+anything else, before the tag was cut. The bundle job's steps all read `success`, among them the five
+section 6 names. The two log counts section 6 requires read one
+`Built application at:` line and zero `failed to build bundler settings` lines.
+
+The artifact read. `gh run download 50410882768 -n lucia-deb` produced `Lucia_0.1.0_amd64.deb`,
+2,749,922 bytes, sha256
+`650b16e9bf273e27dcf99971eb6abe11c416531bddd404955cb5566ea69aeef6`, into a scratch directory under
+the operator's home and off the checkout. `gh run download` refuses outside a repository with
+`failed to run git: fatal: not a git repository`, so the command runs from the repository root with
+`-D` naming that directory. `dpkg-deb -x` produced seven files: the binary, one library, the desktop
+entry and four icons. The two counts section 6 names, read over `usr/bin/lucia-browser`, answer 0
+and 0. `nm --defined-only` prints one line, which is `no symbols` on stderr, and the count with
+stderr suppressed is 0; `file` reads the binary `stripped`. That is the pair run 49642144085
+answered against 28,589 and 261 for run 49638124907.
+
+The wider read, which section 6 did not previously ask for and now does. `strings -n 8 | grep -c
+'^/home'` over every extracted file answers 2, both inside
+`usr/lib/Lucia/gstreamer-1.0/libgsttauriasset.so`: one naming
+`gstreamer-base-0.25.4/src/subclass/base_src.rs` and one naming `gstreamer-0.25.4/src/buffer.rs`,
+both under `/home/runner/.cargo/registry/`. Those are the CI runner's own cargo paths embedded by a
+vendored crate's sources, which is the case `SECURITY.md` states a build is reproducible in what it
+discloses only as far as this repository's own sources reach. The app binary reads 0, and no file in
+the deb carries a path under an operator's home.
+
+The release. `gh release create v0.1.0 --target <sha> --title "Lucia v0.1.0" --notes-file <notes>
+--latest <deb>` published it, the deb attached rather than committed to the tree as section 5
+requires. `--target v0.1.0` was refused with `HTTP 422: Validation Failed ... Release.target_commitish
+is invalid`, because that field takes a commitish and not a tag name; the tagged commit's sha is what
+it accepted. Read back from the API: `tagName` `v0.1.0`, `isDraft` false, `isPrerelease` false,
+`latest` true, `targetCommitish` `d86ac355229b4bd87216269db10060454061e656`, `publishedAt`
+2026-12-18T23:47:33Z, and the asset `Lucia_0.1.0_amd64.deb` at 2,749,922 bytes with digest
+`sha256:650b16e9bf273e27dcf99971eb6abe11c416531bddd404955cb5566ea69aeef6`, which is the digest read
+locally. The page is
+`https://github.com/aevov/lucia-browser/releases/tag/v0.1.0`.
+
+Four documents had run behind the tree, and `fc5435c` repairs them. None of the four is code, so the
+artifact the release attaches was built from the same tree the tag names and the repairs change no
+byte of it; the tag stays at `d86ac35` and is not moved, because moving a published tag is a
+force-push and the release is cut from the tag section 4 names. `SECURITY.md` said
+`src-tauri/src/main.rs` registers two commands and nothing else and that no bytes the browser
+resolves reach the webview; at `d86ac35` the binary registers twelve commands and one protocol
+handler, `navigate` and `create_tab` serve a mesh document to a webview on
+`lucia://localhost/<address>`, and `resolve_conductor` returns three fields the page prints. Its
+command table now lists all twelve, its untrusted-document-surface gap states what landed and what
+policy bounds it, and its disclosure paragraph names the command each figure came from. The figures
+themselves were two readings of one binary presented as one pair: run 49638124907 answered 28,589 to
+`nm --defined-only` over a symbol table of 29,132 entries, and 261 to
+`strings -n 8 | grep -c '^/home/runner'` where 264 strings contain that prefix. The row at
+`WORKLOG.md:260` above carries that read, and it is the authority for both numbers; `SECURITY.md`
+and the comment above the `report what the binary discloses` step in `ci.yml` had quoted the other
+two.
+
+The other three repairs. `docs/release-checklist.md` section 5 listed "a COD conductor read reaches
+no page" among what the deb cannot do, false since task #38, and its user-facing list stopped at
+closing a window; the conductor row and `go_back`, `go_forward`, `reload` and `get_url` are named and
+the false clause is gone. Section 6 named `grep -c '^/home'` while quoting the figure
+`grep -c '^/home/runner'` prints; it now names the step's own two commands, says both read
+`usr/bin/lucia-browser` and nothing else, and states that a zero for the binary is not a zero for the
+extracted tree. `CONTRIBUTING.md` step 5 said neither half of `test:codfront` runs in CI; the second
+half does, because the `documents` job runs `tools/check-doc-claims.sh`, which runs
+`tools/cod-rows-local.sh` over a copy of the tree and grades the read count that script prints.
+
+`SECURITY.md` also states the gap the tree holds, measured rather than assumed: four gates read the
+navigation and the conductor surface, `tools/tab-list-local.sh`, `tools/document-webview-local.sh`,
+`tools/cod-front-local.sh` and `tools/nav-front-local.sh`; `npm run check` runs all four through
+`test:tabs`, `test:webview`, `test:codfront` and `test:nav`; and each of the four scripts has zero
+occurrences in `.github/workflows/ci.yml`. A fifth, `tools/check-no-operator-name.sh`, is in neither,
+and needs the register in a private checkout. Adding the four to CI is a workflow change that starts
+a full bundle rebuild, so it is recorded here and left to the owner rather than made inside a
+document-accuracy pass.
+
+Reads for the repair commit. `npm run test:docs` passes 9 rows with 0 failing and each of the nine
+controls moves the row named for it and no other, so the `ci.yml` edit inside a comment broke nothing
+the gate reads; `npm run test:bundle` passes 13 rows and its 16 self-test breaks. No instrument reads
+`SECURITY.md` or `CONTRIBUTING.md`, so neither repair is graded and both are stated rather than
+proved. Line counts: `SECURITY.md` 139 to 175, `docs/release-checklist.md` 229 to 236, `ci.yml` 299
+to 301, `CONTRIBUTING.md` 84 unchanged. No file in the tree cites a line number in any of the four,
+which was read before each edit. Space, read in the same command as the gate runs: `/` read
+205,103,214,592 B available and `/mnt/cr8os-data` read 206,725,120 B, so the gates' scratch stayed on
+`/` and neither was relocated.
+
+Run 50413030689 for `fc5435c` reads `completed success` on all 11 jobs with no job reading anything
+else, and the bundle job's 16 steps all read `success`. That run built a second deb from a
+document-only commit, so the two artifacts were compared rather than assumed identical. All seven
+payload files match by digest, `usr/bin/lucia-browser` among them, and the control archive matches;
+the containers differ by 8 bytes, 2,749,922 against 2,749,930. The difference is in `data.tar.gz`
+alone, 2,749,149 against 2,749,158, because each tar entry carries the build's own time, read by
+`tar tvz` as `2026-12-18 15:36` against `2026-12-18 15:51`, and `ar` pads each member to a two-byte
+boundary so the 9-byte member change answers as an 8-byte file change. The payload is reproducible
+across runs and the container bytes are not, so a digest compared between two runs is not a
+reproducibility claim and the per-file comparison is the read that answers it. The release keeps the
+artifact from run 50410882768, the run for the commit the tag names, because section 4 cuts a release
+from the tag and not from the tip.
+
+The three repository settings section 7 lists, read at 2026-12-18T23:47Z rather than carried over
+from an earlier read. Private vulnerability reporting answers `{"enabled":false}`. Branch protection
+on `main` answers `404 {"message":"Branch not protected"}`. Dependabot alerts answer `403
+{"message":"Dependabot alerts are disabled for this repository."}`. `SECURITY.md` sends a reporter to
+`https://github.com/aevov/lucia-browser/security/advisories/new` and states in the same paragraph
+that the form is reachable only once an administrator enables it, so the document is honest about the
+precondition; the release notes state the same, because a reporter arriving from the release page
+should not spend a turn on a sign-in page. All three are repository-administrator actions and none
+was taken: the owner named the tag and the release, and changing settings is not either.

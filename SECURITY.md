@@ -62,7 +62,7 @@ one protocol handler:
 
 | Command | What it does |
 | --- | --- |
-| `run_acl` | runs an ACL program against the engine and returns a card count |
+| `run_acl` | runs an ACL program against the engine and returns the summary line it reports: operations, draw commands appended, states stored, elapsed milliseconds and UOE passes |
 | `draw_payload` | returns the payload this window has not read from its queue yet, as JSON |
 | `list_tabs` | returns every window the binary holds, as the labels and titles the strip reads |
 | `create_tab` | opens one typed address in a window the binary does not hold yet |
