@@ -321,3 +321,23 @@ owner's decision and not taken here. Second, CI cannot run this gate, because it
 the other checkout; giving the runner the same read needs a token for a private repository in this one's
 secrets, also the owner's decision. Until one of the two is done, the row holds only on a machine that
 holds both checkouts, and `docs/release-checklist.md` step 2 says so where the command is given.
+
+## 2026-12-18 — the navigation increment plan (task #27)
+
+`docs/browser-shell-plan.md` section 7 records navigation as outside that plan and
+`docs/release-checklist.md` section 8 names it as one of the two halves a `0.1.x` release does not
+claim. This task is the plan for that half. The deliverable is the plan and its acceptance rows;
+no implementation code is in this repository yet.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #27 The navigation increment plan | `docs/navigation-plan.md` is new, 242 lines over eight sections. Section 1 reads the tree as it stands: one window, one page, two commands, and `shell/src/resolve.rs` with no caller outside its own tests. Section 2 tabulates thirteen API reads against the versions `src-tauri/Cargo.lock` pins. Section 3 records the three decisions those reads force: back and forward through `eval` because tauri 2.13.1 exposes no history method; a `content-security-policy` header on every response the document surface returns because `set_csp` reaches only asset-protocol responses; and no origin string typed twice because the custom-scheme Origin differs by platform. Section 4 is the address table with three exclusive families, and it refuses a registry name typed with `https` rather than rewriting the scheme. Section 5 is what changes per directory, including that `src-tauri/capabilities/default.json` gains nothing because the commands are Rust-side. Section 6 is acceptance rows a8 to a14, each naming the edit that fails it. Section 7 is what the increment does not do. Section 8 maps each row to its instrument and to where it runs. | `sh tools/check-no-operator-name.sh` rc 0: 7 entries read, 4 rows pass. A Node read over the file's three tables found 30 rows consistent in cell count, 4 cells each. A grep for the figurative words this repository's writing rule bans found none, and the file carries no bold span. Every line citation was read back against its source before the commit; six were wrong on the first draft and were corrected: `resolve.rs:41-56` to `:42-59`, `Resolver::owns` at `:88` to `:92`, `Resolver::fetch` at `:96` to `:99`, the blocking-I/O note at `:9-13` to `:14-15`, `DEFAULT_TLDS` at `:33` to `:32`, `canonical_host` at `:184-205` to `:185-206`, and the scheme check at `:230-236` to `:230-235`. The wry line numbers were read from `wry-0.58.2/src/lib.rs:2262` and `:2267`, and the absence of a history method was proved by a grep for `fn go_back` over the whole tauri-2.13.1 crate, which returns nothing. |
+
+What this plan does not decide. Whether the browser or the forwarder owns the scheme rule for a
+registry name typed with `https`; whether a document that pulls subresources gets its URLs
+rewritten into Lucia's own scheme; and whether tabs are separate windows or child webviews in one
+window. The first is a decision about another crate's contract, the second is graded by row a10
+rather than solved here, and the third is an implementation choice section 5 leaves open. No row
+in section 6 needs a window, so every one of them is readable on this machine; the compile read
+for the increment belongs to the `bundle` job of `.github/workflows/ci.yml`, by the owner's
+standing instruction to keep builds off this host.

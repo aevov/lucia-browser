@@ -1,0 +1,243 @@
+# Navigation increment plan: an address bar, a tab strip and a document surface
+
+Written 2026-12-18T18:56:37Z for task #27. `docs/browser-shell-plan.md` section 7 records
+navigation as outside that plan, and `docs/release-checklist.md` section 8 names it as one of
+the two halves a `0.1.x` release does not claim. This document is the plan for that half:
+what the tree has today, the API the increment is built against and the three decisions that
+API forces, the address families and where each one goes, seven acceptance rows a8 to a14
+each of which fails when the code it grades is broken, and what the increment does not do.
+
+No implementation code is in this document. The rows in section 6 are the deliverable: each
+one names the edit that makes it fail, and none of them is satisfied by a build that exits 0.
+
+## 1. What the tree has today
+
+The bundle is one window, one page and two commands.
+
+- `src/index.html` (48 lines) is a header holding an ACL program form, a main section holding
+  `#canvas` and `#count`, and a footer naming `browser_shell::payload`. There is no element
+  that can hold a document, no field for an address and no list of tabs.
+- `src/main.js` (52 lines) makes two calls, `draw_payload` and `run_acl`, and reads
+  `window.__TAURI__.core.invoke` at `src/main.js:16`, refusing with "This page is the shell's
+  front-end: open it inside the Lucia bundle" when it is absent.
+- `src-tauri/src/main.rs` (59 lines) holds `struct Shell { session, cursor }`,
+  `type Shared = tokio::sync::Mutex<Shell>`, and `run_acl` / `draw_payload` registered at
+  `:56`. Nothing in that directory imports `browser_shell::Resolver`.
+- `src-tauri/tauri.conf.json:10-18` declares one window with no label, so the schema default
+  `main` applies; `:9` sets `withGlobalTauri`; `:20` is the policy `default-src 'self';
+  script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ipc:
+  http://ipc.localhost`; `:25` names `["deb"]` as the only target.
+- `src-tauri/capabilities/default.json:4-5` grants `core:default` to window `main`.
+- `shell/src/resolve.rs` (347 lines, 5 test rows) is the resolver, exported at
+  `shell/src/lib.rs:27-31` as `Outcome` and `Resolver`. `Outcome::Answered` carries `status`,
+  `proxy_action`, `body` and `verdict`; `Outcome::Transport` carries the finding, and
+  `resolve.rs:42-59` makes the two mutually exclusive so a caller cannot print a trust state
+  for a request that reached no forwarder. `Resolver::owns` (`:92`) and `Resolver::fetch`
+  (`:99`) exist and have no caller outside the crate's own tests.
+
+The two documents that describe this state agree with the code: `ARCHITECTURE.md:27-29` reads
+"Nothing in this repository implements it. There is no tab strip, no address bar and no
+document surface", and `docs/release-checklist.md` section 8 names navigation as absent. Both
+sentences become false when this increment lands, and both are corrected in the same commit
+that lands it.
+
+## 2. The API this increment is built against
+
+Every read below is of the versions `src-tauri/Cargo.lock` pins: tauri 2.13.1 (`:2958-2959`),
+tauri-runtime-wry 2.14.0 (`:3092-3093`), tauri-utils 2.11.1 (`:3116-3117`), wry 0.58.2
+(`:4041-4042`). Sources are read from the local cargo registry, not from a build.
+
+| Read | Value | Where |
+| --- | --- | --- |
+| create another window | `WebviewWindowBuilder::new(manager, label, WebviewUrl)`, then `.build()` | tauri-2.13.1/src/webview/webview_window.rs:101 and :489 |
+| the three URL forms a window can be given | `WebviewUrl::External(Url)` (http or https only), `App(PathBuf)`, `CustomProtocol(Url)` | tauri-utils-2.11.1/src/config.rs:79-88 |
+| move a window, reload it, read its address, run script in it | `navigate(Url)` :2566, `reload()` :2571, `url()` :2561, `eval(js)` :2631 | tauri-2.13.1/src/webview/webview_window.rs |
+| read a window's title | `title()` | tauri-2.13.1/src/webview/webview_window.rs:1979 |
+| back and forward | no history method on tauri's public surface; wry has `go_back` and `go_forward` | a grep for `fn go_back` over tauri-2.13.1 returns nothing; wry-0.58.2/src/lib.rs:2262 and :2267 |
+| serve bytes Lucia produced | `Builder::register_uri_scheme_protocol` (synchronous, returns `http::Response`) and `register_asynchronous_uri_scheme_protocol` (responder) | tauri-2.13.1/src/app.rs:2396 and :2464 |
+| the Origin of a custom-scheme page | macOS, iOS and Linux `<scheme>://localhost/<path>`; Windows and Android `http://<scheme>.localhost/<path>` | tauri-2.13.1/src/app.rs:2387-2394 |
+| the switch for that difference | `WebviewBuilder::use_https_scheme(enabled)` | tauri-2.13.1/src/webview/mod.rs:1326 |
+| refuse a navigation before the document loads | `WebviewBuilder::on_navigation(Fn(&Url) -> bool)` | tauri-2.13.1/src/webview/mod.rs:630 |
+| where the config policy is applied | only to asset-protocol HTML responses, and to the isolation pattern | tauri-2.13.1/src/manager/mod.rs:456 and src/protocol/isolation.rs:43; the doc comment at :52 says it sets the CSP on the asset HTML |
+| a handler's response is sent as built | the registered scheme is dispatched straight to the handler | tauri-2.13.1/src/manager/webview.rs:236-248 |
+| the app's own schemes are not displaced | `tauri` and `ipc` are registered unless a handler already took that name | tauri-2.13.1/src/manager/webview.rs:274-295 |
+| the JS-side webview permissions | `core:webview:allow-create-webview-window`, `allow-get-all-webviews`, `allow-webview-close`, `allow-set-webview-focus` and others | tauri-2.13.1/permissions/webview/autogenerated/reference.md |
+
+The forwarder side is already in the tree and is not restated here: `Proxy::owns`
+(`crates/qns-client/src/proxy.rs:175`) parses the target and applies `canonical_host`
+(`:185-206`), which requires one label, a TLD in `DEFAULT_TLDS = ["q", "quantum"]` (`:32`) and
+either no port or port 80. `Proxy::fetch` (`:223`) refuses any typed scheme other than
+`http`, `httq` or `httqs` with `proxy_scheme_unsupported` (`:230-235`, named at `:76`), and
+sends the request line as `http` whatever was typed (`:131-137`).
+
+## 3. The three decisions the API forces
+
+Back and forward. Tauri 2.13.1 exposes `navigate`, `reload`, `url` and `eval` on a
+`WebviewWindow` and no history method. The alternative is to depend on wry directly in
+`src-tauri/`, which acceptance row a5 permits because a5 grades `browser-shell` and not the
+bundle, but which adds a second path to the same webview and a version to keep in step with
+the wry that tauri-runtime-wry 2.14.0 already selects. The increment issues `history.back()`
+and `history.forward()` through `eval` on the document's own window. That is wry's bridge, not
+the page's `script-src`, and row a14 is what keeps the manifest from gaining a `wry` dependency
+to do the same thing directly.
+
+The document surface carries its own policy or carries none. `set_csp` is called only on the
+asset path and on the isolation pattern, so a response returned from a handler Lucia registers
+is sent with whatever headers the handler built. That is a decision the increment has to make
+deliberately rather than inherit: bytes served on Lucia's own scheme would otherwise run with
+no policy at all, which is weaker than the position the app page is in today under
+`tauri.conf.json:20`. Every response the surface returns therefore carries a
+`content-security-policy` header the increment writes, and row a10 grades its presence. The
+app's config policy is not relaxed to cover documents, and `tools/check-bundle-config.mjs:64`
+keeps its source set at the five tokens it holds today.
+
+The Origin differs by platform, so no origin string is typed twice. A custom-scheme document
+is `qns://localhost/...` on Linux and `http://qns.localhost/...` on Windows unless
+`use_https_scheme` is set. The front-end displays the address the binary reports through
+`url()`, and the status row reports the trust state the resolver returned; neither reads a
+literal origin. `use_https_scheme` is not set in this increment, because changing it between
+releases moves the IndexedDB, cookie and localstorage location, which the doc comment at
+`tauri-2.13.1/src/webview/mod.rs:1311-1319` records.
+
+## 4. The address families, and where each one goes
+
+`Resolver::owns` reads the authority only. It returns true for `https://name.q/` because
+`canonical_host` never looks at the scheme, while `Proxy::fetch` refuses that address with
+`proxy_scheme_unsupported`. The dispatch in this increment therefore reads both, and the three
+outcomes are exclusive:
+
+| Typed address | Dispatch | What the webview loads |
+| --- | --- | --- |
+| `httq://name.q/path`, `httqs://name.q/path`, or `http://name.q/path` where `name.q` is a registry name | mesh: `owns` true and the scheme in `http`, `httq`, `httqs` | `WebviewUrl::CustomProtocol` on Lucia's own scheme, the body `Resolver::fetch` returned |
+| `http://host/path`, `https://host/path` where the authority is not a registry name | external | `WebviewUrl::External(Url)` in a new `WebviewWindow` |
+| anything else, including `https://name.q/` and a bare word | refusal | nothing loaded; the state string is returned |
+
+A mesh name typed with `https` is refused rather than rewritten. The crate's scheme rule is the
+forwarder's rule, and a rewrite in the browser would be a second opinion about it, which is the
+argument `crates/qns-client/src/proxy.rs:17-19` already makes about the PAC file. The refusal
+names `proxy_scheme_unsupported` and the follow-up is recorded in section 7.
+
+The mesh and external families do not overlap for an ordinary web address: `canonical_host`
+requires a TLD in `DEFAULT_TLDS`, so `https://example.com` is not owned and goes to the external
+family. The one address that reads as both is a registry name typed with `https`, which is why the
+dispatch reads the scheme and why this table refuses it.
+
+## 5. What changes in each directory
+
+`shell/` gains one pure function and nothing else. The dispatch of section 4 is a rule about a
+typed string, so it belongs with the resolver rather than in the bundle: it takes a string and
+returns which family the address belongs to and, for the mesh family, the address to hand
+`Resolver::fetch`. No Tauri type reaches this crate, which is what row a5 grades and what
+keeps `cargo test -p browser-shell` runnable on this machine without webkit headers.
+
+`src-tauri/` gains the commands and the protocol handler. The commands are `create_tab`,
+`close_tab`, `focus_tab`, `navigate`, `go_back`, `go_forward`, `reload`, `get_url` and
+`list_tabs`, registered beside the two that exist at `src-tauri/src/main.rs:56`. The document
+surface is one `register_asynchronous_uri_scheme_protocol` handler, registered in `setup` before
+the first window is created. It is the asynchronous form because `Resolver::fetch` is blocking
+`std::net` I/O, which `shell/src/resolve.rs:14-15` records and which is the reason the resolver
+is not a `Session` method; a synchronous handler would block the webview's resource thread for
+up to `CONNECT_TIMEOUT` plus `READ_TIMEOUT`, 25 seconds, per request.
+
+`src-tauri/src/main.rs` keeps naming no card field. `tools/shell-render-local.sh:151` counts
+`color|resonance|placement|extent|cards` in `src-tauri/src/*.rs` and requires zero, so the tab
+list and the status row are serialised under names outside that set.
+
+`src/` gains an address bar, a tab strip and a status row beside the canvas, and no second
+renderer. `src/render/cards.js` stays the only reader of the draw payload; the tab strip reads
+the JSON `list_tabs` returns, which is a different value with different names, and
+`tools/shell-render-test.mjs` continues to grade the card half alone.
+
+`src-tauri/capabilities/default.json` gains nothing. The commands above are Rust-side
+`#[tauri::command]` functions, and the permission ids in section 2 govern the JS-side API. An
+entry is added only if the front-end calls one of those JS APIs directly, and
+`tools/check-bundle-config.mjs:268-293` grades that whatever is added resolves against the
+window labels `app.windows` declares.
+
+The premium tree's tab code is not copied. `Luci/src-tauri/Cargo.toml` declares no license and
+`Luci/` carries no LICENSE file, so its tab and webview modules cannot enter this MIT
+repository; `tools/check-licensing.sh` grades the split that `docs/browser-shell-plan.md`
+section 3 describes. The commands are written here against the API in section 2.
+
+## 6. Acceptance rows
+
+Each row names the edit that makes it fail. None is satisfied by a build that exits 0.
+
+- a8 — the address dispatch is total and exclusive: every string in the table of section 4 maps
+  to exactly one family, and a string that maps to none is a refusal naming a state rather than
+  a mesh fetch. Graded as a table over `shell/`, headless, with one row per family and one row
+  per refusal. Fails when the dispatch tests only the authority, because `Resolver::owns` reads
+  `Target`'s authority and never the scheme (`crates/qns-client/src/proxy.rs:175-179`), so
+  `https://name.q/` would be dispatched as a mesh fetch and then refused inside `fetch`.
+- a9 — the document surface serves the bytes `Resolver::fetch` returned, and one address costs
+  one forwarder connection. Graded against the test server a3 uses, counting accepted
+  connections. Fails when the handler dials a second time, because the bytes displayed would
+  then be a different read from the bytes `classify` graded.
+- a10 — every response the surface returns carries a `content-security-policy` header. Graded
+  by reading the header off the response the handler builds. Fails when the header is dropped,
+  because `set_csp` reaches only asset-protocol responses (`tauri-2.13.1/src/manager/mod.rs:456`)
+  and a document on Lucia's own scheme would then run with no policy.
+- a11 — the tab list is one value and the front-end reads it: `list_tabs` returns the labels and
+  titles the binary holds, and every window the binary creates is in that list. Graded by a Node
+  test over the emitted JSON, in the shape `tools/shell-render-test.mjs` grades the card
+  payload. Fails when a window is created and not recorded, because the strip then shows fewer
+  tabs than the binary holds and a close command targets a label the strip never printed.
+- a12 — the increment adds no initialization script to a document webview. Graded by a grep over
+  `src-tauri/src` for `initialization_script` (`tauri-2.13.1/src/webview/mod.rs:1043`) requiring
+  zero, carrying the app page's own count as the case where a match is expected. Fails when a
+  bridge is injected into a document the mesh served, which would give mesh-served script the
+  same reach the app page has.
+- a13 — a refusal reaches the front-end as a named state and never as an empty document:
+  `navigate` on a refused address returns the state string from the dispatch table or from
+  `Outcome::transport()`, and the address bar keeps what was typed. Graded over each refusal in
+  the section 4 table. Fails when a refusal is returned as `Ok(())`, because the tab then shows
+  a blank page and no finding.
+- a14 — the three boundary reads that cover the new code still read green:
+  `the-binary-names-no-card-field` in `tools/shell-render-local.sh:151` reads 0 matching lines in
+  `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:205` reads no
+  offender against the source set at `:64`; and `src-tauri/Cargo.toml` names no `wry` dependency.
+  Fails when a command returns a struct whose serialised field is one of the five names, when the
+  config names an origin that set does not carry, or when the manifest takes wry directly.
+
+## 7. What this increment does not do
+
+Persistence of any kind. A tab list, a history and a session restore are account data, which
+`docs/browser-shell-plan.md` section 6 records as task #15 and as waiting on the storage tier
+read there. Tabs live for the lifetime of the process.
+
+A signing key, and any claim above `digest`. The ruling in `PROTOCOLS.md` section 6.1 leaves
+identity with the operator's node, so the status row reports the state `qns_client` graded and
+no more; a tab that printed `verified` would be a claim this tree cannot make.
+
+Remote content on the mesh path beyond what the forwarder already serves. `Proxy::fetch` sends
+one absolute-form request and reads one response (`crates/qns-client/src/proxy.rs:223-260`),
+and a document that pulls subresources needs either a rewrite of those URLs into Lucia's own
+scheme or a second family. Neither is in this increment, and the CSP header of a10 is what makes
+the absence visible rather than silent.
+
+Rewriting `https://name.q/` into a form the forwarder accepts. Section 4 refuses it and names
+the state. The follow-up is a decision about whether the browser or the forwarder owns the
+scheme rule, and it is not this increment's to make.
+
+A bundle build on this machine. The compile read for every row above belongs to the `bundle` job
+of `.github/workflows/ci.yml`, by the owner's standing instruction. Rows a8 to a13 are graded by
+instruments that need no webkit headers: a8 and a9 by `cargo test -p browser-shell --locked`
+with mutants in `tools/shell-mutants.sh`, a10 and a13 by rows of the same suite, a11 and a12 by
+a Node test and a grep, and a14 by the three reads section 6 names.
+
+## 8. The instruments, and which run them
+
+| Row | Instrument | Runs where |
+| --- | --- | --- |
+| a8 | `cargo test -p browser-shell --locked`, mutants in `tools/shell-mutants.sh` | this machine |
+| a9 | the same suite, against the a3 test server | this machine |
+| a10 | the same suite | this machine |
+| a11 | a Node test over `list_tabs` output, beside `tools/shell-render-test.mjs` | this machine |
+| a12 | a grep over `src-tauri/src`, beside `tools/shell-render-local.sh:151` | this machine |
+| a13 | the same suite as a8 | this machine |
+| a14 | `tools/shell-render-local.sh`, `node tools/check-bundle-config.mjs`, and a read of `src-tauri/Cargo.toml` | this machine |
+| the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
+
+The instrument mapping at the end of `docs/browser-shell-plan.md` section 5 is the pattern this
+table follows: each row is read by a named instrument, and the one read that cannot run here says
+so and names where it runs instead.
