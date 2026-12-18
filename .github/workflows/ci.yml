@@ -42,7 +42,7 @@ jobs:
           - name: cod-gateway
             test: cargo test -p cod-client --features gateway --locked
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/cache@v4
         with:
@@ -85,7 +85,7 @@ jobs:
     name: browser shell mutation rows
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/cache@v4
         with:
@@ -127,7 +127,7 @@ jobs:
     name: card renderer against the payload
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/cache@v4
         with:
@@ -155,7 +155,7 @@ jobs:
     name: license boundary
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: every engine crate is GPL-3.0 with its license text present
         run: sh tools/check-licensing.sh
 
@@ -168,7 +168,7 @@ jobs:
     name: one release version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # One number names one release: every workspace member manifest, src-tauri/Cargo.toml and
       # package.json, with the tag carrying the same digits (docs/release-checklist.md). The value
@@ -183,7 +183,7 @@ jobs:
     name: what the published documents claim about the tree
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -210,7 +210,7 @@ jobs:
     env:
       RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build/lucia --remap-path-prefix=/home/runner/.cargo=/cargo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/cache@v4
         with:
