@@ -1099,3 +1099,45 @@ What this pass moves and what it records rather than repairs.
 - `tools/check-doc-claims.sh` runs `tools/cod-rows-local.sh` ten times, once per copy, and that script
   reads a git index. Each copy therefore carries `.git` and excludes every `target` directory; the
   first version excluded `.git` and cell 1b failed with a message about row a19 having no subject.
+
+## 2026-12-18 — the release checklist's own list of what `npm run check` runs (task #14, continued)
+
+`docs/release-checklist.md` section 2 enumerates the chain `npm run check` runs, and that enumeration
+was six terms short. It ended at "the renderer rows and their breaks, and the licensing boundary and
+its mutants", omitting `mutants:shell`, the four front-end reads `test:tabs`, `test:webview`,
+`test:codfront` and `test:nav`, and `test:docs` — the last of which the previous section of this log
+added to `check` and not to the checklist. The paragraph now names all sixteen in the chain's order,
+read off `package.json`'s `check` key rather than written from memory.
+
+Its closing claim moved with it. "The last two are the slowest" named whatever followed the renderer
+rows under the old list, and no instrument in this repository measures how long a gate takes, so the
+sentence is gone. The ordering claim that is readable is kept and stated as a position: the version
+and bundle-config gates are third and fourth in the chain, which is why a configuration mistake is
+printed before anything compiles.
+
+Reads. A `node` read of `package.json` prints the chain as `fmt:check > lint > test:version >
+test:bundle > test > mutants:shell > test:cod > test:qns > test:engine > test:render > test:tabs >
+test:webview > test:codfront > test:nav > test:licensing > test:docs`, sixteen terms, and the repaired
+paragraph names each of them. `sh tools/check-version.sh` reads PASS over
+`one-release-version: 0.1.0 declared by 10 manifest(s) and nothing else`, which is the figure section
+3 publishes: seven members in the root `Cargo.toml`'s `members` array, `src-tauri/Cargo.toml`, the
+`lucia-browser` entry in `src-tauri/Cargo.lock` and `package.json`. No file in the tree cites a line
+number in `docs/release-checklist.md`; seven references name a section or a step, and neither moves.
+The file reads 226 lines before and 229 after, 7 insertions over 4 deletions. `sh
+tools/check-doc-claims.sh` is not re-run for this edit: the instrument reads `README.md`,
+`ARCHITECTURE.md`, `package.json`, `src-tauri/src/main.rs`, `.github/workflows/ci.yml` and
+`tools/cod-front-test.mjs`, and none of those changed.
+
+One measurement is recorded and not acted on. Section 2 opens with `export TMPDIR=/mnt/cr8os-data/tmp`
+and `export CARGO_TARGET_DIR=/mnt/cr8os-data/target/lucia-ws`. At the stamp 2026-12-18T23:29:25Z the
+drive read 208,629,760 B available and `/` read 205,146,001,408 B, and the target directory the
+checklist names already holds 1,384,919,006 B. A warm cache means a release run may need no new
+bytes, but the drive's figure is three orders of magnitude below the root partition's and this log's
+storage rows record that when the drive is the constraint the build goes on `/` and the fact is
+stated. Where a release compiles is a host-policy statement rather than a capability claim, so it is
+named here and left to the owner rather than edited inside a document-accuracy pass.
+
+CI run 50410413542 for `7efa261` reads `completed success` on the job this pass added, "what the
+published documents claim about the tree", which is the read the previous section owed and could not
+carry: a landing cannot report the run its own push started. The remaining jobs were still running at
+this append.

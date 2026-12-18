@@ -41,10 +41,13 @@ npm run check
 
 `npm run check` runs, in this order: `cargo fmt --all --check`, `cargo clippy --workspace
 --all-targets --locked -- -D warnings`, `sh tools/check-version.sh` and its self-test,
-`node tools/check-bundle-config.mjs` and its self-test, the workspace tests, the COD and QNS
-feature entries, the engine tests, the renderer rows and their breaks, and the licensing
-boundary and its mutants. The last two are the slowest; the version and bundle-config gates
-run first so a configuration mistake is printed before anything compiles.
+`node tools/check-bundle-config.mjs` and its self-test, the workspace tests, the shell mutants,
+the COD and QNS feature entries, the engine tests, the renderer rows and their breaks, the four
+front-end reads `test:tabs`, `test:webview`, `test:codfront` and `test:nav`, the licensing
+boundary and its mutants, and the document claims. The version and bundle-config gates are third
+and fourth in that order, so a configuration mistake is printed before anything compiles. Every
+term here is a key in `package.json`; a gate that lands without its term in `check` is a gate no
+release run reads.
 
 Then the confidential-name boundary, which is not in that chain:
 
