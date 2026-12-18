@@ -433,7 +433,7 @@ legible on screen is read by no instrument in this repository, and no row in sec
 | Read | Figure | Where it runs |
 | --- | --- | --- |
 | `tools/cod-front-local.sh` | PASS: 11 rows on the control, and the four breaks move 1, 1, 2 and 3 rows each | this machine |
-| `tools/cod-front-test.mjs` | 11 rows: seven read the reply the command wrote, four read it through `src/render/cod.js` | run by the gate above |
+| `tools/cod-front-test.mjs` | 11 rows: four parse the reply and grade what the command returned, two read it through `src/render/cod.js` alone, two read both, and three read neither | run by the gate above |
 | `tools/cod-rows-local.sh` | PASS over 42 reads and exit 0: 7 for a15, 7 for a17, 21 for a18, 7 for a19 | this machine |
 | `cargo test -p browser-shell --locked` | 46 passed, 0 failed | this machine |
 | `tools/shell-mutants.sh` | PASS: control 46 of 46, and 14 mutants each moving exactly the rows named | this machine |

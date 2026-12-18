@@ -989,3 +989,30 @@ What is still open after this commit is section 7 of the plan and is unchanged b
 the page, no remote persistence, a resolved conductor held by the page for one call, and the two scheme
 decisions `docs/navigation-plan.md` section 7 records. Neither half of `npm run test:codfront` runs in
 CI, so the compile read for the deb is the `bundle` job and the front-end reads are this machine's.
+
+## 2026-12-18 — the row split the conductor test's own comment misassigned (task #38, continued)
+
+The task #38 row above carries a figure its own instrument contradicts. `tools/cod-front-test.mjs`'s
+header comment said rows 3 to 8 read the reply with their own `JSON.parse` and rows 4, 9, 10 and 11
+read it through `src/render/cod.js`. Row 4 is in both lists and rows 1, 2 and 8 are in neither. The
+split was measured off each row's body rather than assumed: rows 3, 5, 6 and 7 call `rawOutcome`;
+rows 4 and 11 call the renderer alone; rows 9 and 10 call both, taking the expected text from the
+parse and the printed text from the renderer; and rows 1, 2 and 8 call neither, one grading the file's
+bytes against the report, one grading the report's key count and one grading that no case carries a
+field name the page must not read. The comment now carries that split and names the rows a renderer
+defect fails, 4, 9, 10 and 11, and the rows the same defect leaves green, 3, 5, 6 and 7.
+
+The same figure was carried into section 9's table in `docs/cod-integration-plan.md`, and that row is
+repaired here: it now reads four parse the reply and grade what the command returned, two read it
+through `src/render/cod.js` alone, two read both, and three read neither. The task #38 row above is a
+dated record and stays as written; this section is the correction it owed. The plan reads 460 lines
+after the repair where that row recorded 459 at the commit, because the paragraph the repair added
+about the worklog row is one line longer than the sentence it replaced.
+
+Reads, run after the repair rather than carried over from before it. `sh tools/cod-front-local.sh`
+reads PASS and exits 0 over the edited file: 11 rows on the control, listed by name, and the four
+renderer breaks moving 1, 1, 2 and 3 rows each named. `wc -l tools/cod-front-test.mjs` reads 340, up
+from 336, the four added comment lines. `docs/cod-integration-plan.md` reads 460 lines and its section
+9 table carries 4 pipes in every row. CI run 50405092664 for the tip `191a75c` reads `completed
+success` over ten jobs, `tauri bundle (deb)` among them, which is the compile read for the deb and the
+only place the bundle is built.

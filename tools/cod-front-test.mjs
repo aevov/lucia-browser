@@ -15,10 +15,14 @@
 //
 // Nothing here supplies an outcome by hand. The strings under test are the ones Rust wrote, so a
 // rename on either side of the boundary disagrees with a row rather than with a fixture that moved
-// with it. Rows 3 to 8 read the reply with their own `JSON.parse` and so grade what the command
-// returned; rows 4, 9, 10 and 11 read it through src/render/cod.js and so grade what the page reads.
-// A renderer that refused a family the command sent fails its own rows and leaves the emit's rows
-// green, which is the attribution the split is for.
+// with it. The split between the two readers, read off each row's own body rather than assumed:
+// rows 3, 5, 6 and 7 parse the reply with their own `JSON.parse` and so grade what the command
+// returned; rows 4 and 11 read it through src/render/cod.js alone and so grade what the page reads;
+// rows 9 and 10 read both, taking the expected text from the parse and the printed text from the
+// renderer; rows 1, 2 and 8 read neither, one grading the file's bytes against the report, one
+// grading the report's key count and one grading that no case carries a field name the page must not
+// read. A renderer that refused a family the command sent fails rows 4, 9, 10 and 11 and leaves rows
+// 3, 5, 6 and 7 green, which is the attribution the split is for.
 //
 // Row 11 feeds three strings that are not from the payload, and one of them is the navigation
 // outcome shape. That is the claim docs/cod-integration-plan.md section 4 makes and src/render/nav.js
