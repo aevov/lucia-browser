@@ -187,7 +187,7 @@ deliberately rather than inherit: bytes served on Lucia's own scheme would other
 no policy at all, which is weaker than the position the app page is in today under
 `tauri.conf.json:20`. Every response the surface returns therefore carries a
 `content-security-policy` header the increment writes, and row a10 grades its presence. The
-app's config policy is not relaxed to cover documents, and `tools/check-bundle-config.mjs:64`
+app's config policy is not relaxed to cover documents, and `tools/check-bundle-config.mjs:66`
 keeps its source set at the five tokens it holds today.
 
 The Origin differs by platform, so no origin string is typed twice. A custom-scheme document
@@ -289,7 +289,7 @@ the JSON `list_tabs` returns, which is a different value with different names, a
 `src-tauri/capabilities/default.json` gains nothing. The commands above are Rust-side
 `#[tauri::command]` functions, and the permission ids in section 2 govern the JS-side API. An
 entry is added only if the front-end calls one of those JS APIs directly, and
-`tools/check-bundle-config.mjs:268-293` grades that whatever is added resolves against the
+`tools/check-bundle-config.mjs:345-370` grades that whatever is added resolves against the
 window labels `app.windows` declares.
 
 The premium tree's tab code is not copied. `Luci/src-tauri/Cargo.toml` declares no license and

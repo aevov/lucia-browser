@@ -799,3 +799,55 @@ scratch went to the default TMPDIR on `/` and the gate took 18.8 seconds.
 | Task | Change | Verification read |
 | --- | --- | --- |
 | #34 The instruments rows a12 and a14 name | New `tools/document-webview-local.sh`, 149 lines, reading row a12 in three rows with one `PATTERN` serving all three. `tools/check-bundle-config.mjs` gains `dependencyKeys`, the row `manifest-names-no-wry-dependency` and the self-test case `manifest-takes-wry-directly`, and its header reads fifteen breaks. `package.json` gains `test:tabs` and `test:webview`, and `check` carries both between `test:render` and `test:nav`. `docs/navigation-plan.md` records where a11, a12 and a14 land, replaces a12's described control with the one that landed and why, corrects a14's two stale line citations to `:230` and `:66`, and updates the section 8 table. | `dash tools/document-webview-local.sh` reads three `ok` lines and PASS, exit 0, the third naming `src/webview/mod.rs:1043`. Against a copy of the tree with the call appended to `create_tab`, the first row reads FAIL at `src-tauri/src/main.rs:249` and exit 1; against a copy with `PATTERN` spelled `initialisation_script`, rows one and two read `ok` and the third reads FAIL, exit 1. `node tools/check-bundle-config.mjs` reads PASS over 13 rows, exit 0, and its `self-test` reads PASS over 15 breaks each tripping the row named for it and no other, exit 0. `sh tools/tab-list-local.sh` reads PASS with the control at 4 rows and three breaks each moving one named row, exit 0, 18.8 s. `npm run check` over this tree reads CHECK_RC=0 over 716 lines and 40,188 bytes, log `$HOME/tmp/npm-check-task34.log`: 332 tests passed over 26 `test result:` lines with 0 failed, and PASS for release version, version self-test 6 breaks, bundle config 13 rows, bundle config self-test 15 breaks, shell mutants 45 of 45, shell render 8 rows, tab list 4 rows, document webview 3 rows, nav front-end 10 rows, license boundary 6 crates and licensing 7 of 7. A scan of that log for `^FAIL`, `^error` or `error[` reads no line, and the three lines matching `panicked` are the test name `tests::malformed_json_is_reported_not_panicked ... ok`. The rooted scan `git ls-files -z \| xargs -0 grep -c initialization_script` read two files before this commit, both prose, and `grep -n wry src-tauri/Cargo.toml` read no line, rc 1. |
+
+## 2026-12-18 — the two citations task #34's own edit moved, and one false clause in the checker's comment (task #34, continued)
+
+Task #34 added `dependencyKeys` and the row `manifest-names-no-wry-dependency` to
+`tools/check-bundle-config.mjs`, which moved every line below the insertion point down. Two
+citations in `docs/navigation-plan.md` then named lines that no longer held what they said:
+`:190` cited `:64` for the `CSP_SOURCES` constant, which now sits at `:66`, and `:292` cited
+`:268-293` for the `capability-window-labels-resolve` block, which now runs `:345-370`. A third
+citation written in the same commit, `:395`, names `:230` and `:66` and was correct when written;
+it reads correct now and was not touched. The defect is mine and it is the ordinary cost of
+editing a file other documents cite by line: the edit is right and the pointers to it are stale.
+
+The repair was read against the file rather than against the numbers I remembered. `sed -n
+'66p;230p;345p;370p' tools/check-bundle-config.mjs` prints `const CSP_SOURCES = new Set(...)`,
+`emit("csp-names-no-remote-origin", cspProblem);`, `const capDir = join(root,
+"src-tauri/capabilities");` and `);`, which is what each citation claims those lines hold. The
+comment edit below that constant was written to the same three lines it replaced, so it moves no
+anchor: the file reads 569 lines before the commit and 569 after, and `:66`, `:230` and `:345-370`
+are the same numbers on both sides. A first draft of that comment ran to four lines and was
+rewritten to three for exactly this reason, since a one-line growth would have made `:190` and
+`:395` stale again in the same commit that repaired them.
+
+The false clause is the one that mattered more than the citations. The comment above `CSP_SOURCES`
+said the front-end "has no address bar", and task #32 landed one: `src/index.html` carries `#address`,
+`#typed` and the three step buttons, and `src/main.js:111-112` hands the typed text to
+`invoke("create_tab")` or `invoke("navigate")` rather than to the network. The row's conclusion is
+unaffected and was re-read rather than assumed: `grep -Rnw` over `src/` for `fetch`,
+`XMLHttpRequest`, `WebSocket`, `EventSource` and `importScripts` returns 0 lines, so the page still
+requests no remote origin of its own and the five tokens remain the whole set it needs. What was
+wrong was the stated reason, and a reader who graded that row against the comment would be grading
+a page that is no longer in the tree. The comment now names what the page does.
+
+`WORKLOG.md:409` cites `tools/check-bundle-config.mjs:64`. That section is dated and closed, so it
+is not rewritten; its citation reads one line above the constant it names. This section is the
+correction, and the next reader who follows that pointer should read `:66`.
+
+What this commit does not change. No file under `shell/src`, `crates/`, `src-tauri/src` or `src/` is
+touched, and no gate's logic changes: the whole diff is one comment and two prose citations, four
+lines replaced by four lines. The installed `luci-browser` 1.1.0 is untouched and `esu` is still not
+installed, so the owner's decision about replacing one with the other is still open, as are the two
+decisions `docs/navigation-plan.md` records about the scheme rule and about rewriting a document's
+subresources.
+
+The read that closes task #34. CI run `50390594014` over `dfc0be6` completed success: all ten jobs,
+including `tauri bundle (deb)`, which is the only compile read on `src-tauri` because that directory
+declares its own workspace at `src-tauri/Cargo.toml:1` and root `cargo test --workspace` never
+resolves it. Task #34's board row recorded this run as `in_progress` at the time of that append;
+this sentence is the completed read.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #34 continued The citations its own edit moved | `docs/navigation-plan.md:190` reads `tools/check-bundle-config.mjs:66` where it read `:64`, and `:292` reads `:345-370` where it read `:268-293`. `tools/check-bundle-config.mjs:63-65` no longer says the front-end has no address bar; it says the page loads one same-origin page, hands the address bar's text to `invoke` instead of to the network, and reaches Rust by IPC. No other file changes. | `sed -n '66p;230p;345p;370p' tools/check-bundle-config.mjs` prints the constant, the `csp-names-no-remote-origin` emit, the capability block's first line and its closing `);`, so each citation resolves to what it claims. `wc -l` reads 569 before and after the comment edit, and a `grep -rn "check-bundle-config\.mjs:[0-9]"` over the tree reads four citations: three in the plan at `:66`, `:230` and `:345-370`, all resolving, and one in this file at `:409`, which is the dated record left frozen. `grep -Rnw` over `src/` for the five network entry points reads 0 lines, which is the read that keeps row a14's conclusion true after the address bar landed. `npm run test:bundle` reads PASS over 13 rows and PASS over 15 self-test breaks, exit 0. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows, exit 0. `gh run view 50390594014 --json status,conclusion,jobs` reads `{"conclusion":"success"}` with ten jobs all `success`, including `tauri bundle (deb)`. The drive source read `/dev/sda1` and `/` read 209,651,081,216 bytes available in the same command as the stamp above; no build ran, so no scratch was redirected. |

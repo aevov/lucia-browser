@@ -61,8 +61,8 @@ const CATEGORIES = [
 ];
 
 // Source expressions the policy may name. Everything else is a remote origin, a wildcard, or an
-// unsafe-eval/inline form, and the front-end needs none of them: it has no address bar, it loads
-// one same-origin page, and it reaches Rust through the IPC host listed here.
+// unsafe-eval/inline form, and the front-end needs none of them: it loads one same-origin page,
+// hands the address bar's text to `invoke` instead of to the network, and reaches Rust by IPC.
 const CSP_SOURCES = new Set(["'self'", "'none'", "data:", "ipc:", "http://ipc.localhost"]);
 
 const WEBKIT_RUNTIME = "libwebkit2gtk-4.1-0";
