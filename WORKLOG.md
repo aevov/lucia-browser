@@ -719,3 +719,83 @@ fetched rather than inside a webview, and the proprietary tree's `esu` package i
 | Task | Change | Verification read |
 | --- | --- | --- |
 | #33 The mutation gate's named-row count | `tools/shell-mutants.sh` raises the `authority-only-dispatch` cell from 2 named rows to 3, adding `navigate::tests::the_string_a_command_returns_carries_the_name_and_the_state_the_dispatch_named`, and its comment names run 50385470644, the row task #32 added and why that row moves; `package.json` `check` gains `npm run mutants:shell` between `npm test` and `npm run test:cod`. | `sh tools/shell-mutants.sh` reads PASS with the control at 45 of 45 and thirteen mutants each moving exactly the rows named, `authority-only-dispatch: 3 rows fail, each named`, exit 0, log `$HOME/tmp/shell-mutants-front.log`. The reproduction read `test result: FAILED. 42 passed; 3 failed` over the three names above. `npm run check` after both edits reads exit 0 over 724 lines and 40,983 bytes, log `$HOME/tmp/npm-check-front-repair.log`: 332 tests passed over 26 `test result:` lines with 0 failed, and PASS for release version, version self-test 6 breaks, bundle config 12 rows, bundle config self-test 14 breaks, shell mutants 45 of 45, shell render 8 rows, nav front-end 10 rows, license boundary 6 crates and licensing 7 of 7. A scan of that log for `^FAIL`, `^error`, `error[` or `failed` reads 26 lines and every one is a `test result: ok. N passed; 0 failed` line. `node tools/check-bundle-identity.mjs` and its `self-test` belong to the proprietary tree and are not run here. |
+
+## 2026-12-18 — the two instruments rows a12 and a14 name, and the gate that ran nowhere (task #34)
+
+`docs/navigation-plan.md` section 8 names one instrument per acceptance row and says where each
+runs. Reading that table against the tree showed three of those reads carried by no file. Row a12 is
+graded by "a grep over `src-tauri/src` for `initialization_script` ... beside
+`tools/shell-render-local.sh:151`", and a scan of every tracked path for that identifier returned two
+files, `WORKLOG.md` and `docs/navigation-plan.md`: the read existed in the plan and in prose about
+the plan, and in no script. Row a14's third claim, that `src-tauri/Cargo.toml` names no `wry`
+dependency, was read by no script; its first two reads run, under `npm run test:render` and
+`npm run test:bundle`. Row a11's first instrument, `tools/tab-list-local.sh`, is 234 lines and is
+named by no script in `package.json` and by no job in `.github/workflows/ci.yml`, so it had been
+written and never run.
+
+Row a12 lands as `tools/document-webview-local.sh`, 149 lines, three reads and no compile. The first
+counts `initialization_script` over `src-tauri/src` and requires zero, counted over the directory
+rather than over a glob of `*.rs`, so a source file added under that directory later is counted
+without this script changing. One variable `PATTERN` serves all three reads, so no read can drift
+from another. The second control copies `src-tauri/src` under TMPDIR and appends the call to the one
+builder chain the tree holds, `create_tab` at `src-tauri/src/main.rs:247-249`, which opens a typed
+address in a window the binary does not hold yet; the copy is not compiled, and the read is that the
+grep counts the edit this row refuses. The third reads the tauri version `src-tauri/Cargo.lock`
+pins, finds that crate's source under CARGO_HOME and requires `pub fn initialization_script(` to be
+declared in its `src/webview/mod.rs`.
+
+The plan's a12 text described the control as "the app page's own count", and that is not what landed.
+The reason is recorded in the plan rather than left as an intention: a count taken in a place this
+tree expects to match still leaves the pattern free to be mistyped, because the injected copy carries
+whatever string the script writes. Both controls were read against an edited copy of the tree rather
+than assumed. On the unedited tree all three read green and the third names `src/webview/mod.rs:1043`,
+the line the plan cites. With `.initialization_script("window.__luciaBridge = 1")` appended to
+`create_tab`, the first row reads FAIL at `src-tauri/src/main.rs:249` and the run exits 1. With
+`PATTERN` spelled `initialisation_script`, the first two rows stay green and the third reads FAIL,
+which is the case the third read exists for: without it a mistyped pattern would satisfy the zero
+count forever. When the registry holds no copy of the pinned version the third row reports the path
+it could not read instead of passing, because an unread control is a gap in the grade and not a pass.
+
+Row a14's third read lands in `tools/check-bundle-config.mjs` as `manifest-names-no-wry-dependency`,
+beside the two rows that already ran there. A new reader `dependencyKeys` returns the keys written
+under `[dependencies]`, or null when the table is absent, using the same line reader as
+`profileRelease` and for the same reason: the tree carries no TOML dependency, and what the row reads
+is Cargo's own rule about which table a dependency is written in. A manifest declaring no
+`[dependencies]` table reports that the read is not graded rather than passing it. The script's
+self-test gains the case `manifest-takes-wry-directly`, which appends
+`wry = { version = "2", features = [] }` to the copied manifest, and its header now reads fifteen
+breaks with three of them editing the bundle manifest. The gate reads 13 rows. The bundle job of
+`.github/workflows/ci.yml` runs this script, so the third read runs on the runner as well as locally;
+row a12's script stays local, by the plan's section 8.
+
+`package.json` gains `test:tabs` and `test:webview`, and `check` carries both between `test:render`
+and `test:nav`. `test:names` is still in no chain and in no CI job; task #33 recorded that absence
+and this unit does not change it, because it is a different gate's gap.
+
+One frozen record is corrected here and not rewritten. Task #33's section ends with "the proprietary
+tree's `esu` package is still unbuilt", and that is wrong: a depth-limited `find` above the
+target-triple directory reported nothing while the artifacts sat under
+`src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/`. The reads of 2026-12-18: release
+`v1.2.0` on `aevov/luci-browser` is not a draft, is named "Luci Browser v1.2.0", was published
+2026-12-16T12:54:46Z and carries four assets; `esu_1.2.0_amd64.deb` is 74,032,202 bytes published and
+74,032,202 bytes on this host with sha256
+`96a8a6c932a06895521279ff9e273015dae77f6ba7b3b21b056f57f7535f81bf`, and
+`esu_1.2.0_amd64.AppImage` is 233,777,656 bytes on both sides with sha256
+`d743061842360d06a37a4180f42ecf0076f30ba9f124b5f3226c3fd877d0b84f`. Tag `v1.2.0` is `0782aae`, an
+ancestor of the commit the packages were built from, `384f882`, and 3 commits behind it; `origin/main`
+is `1986041`, 10 commits ahead of the build commit and 13 ahead of the tag. On this host
+`luci-browser` 1.1.0 is installed, `esu` is not, and `/usr/bin/esu` is absent. The dated section is
+left as written and this paragraph is the correction.
+
+What this commit does not change. No file under `shell/src`, `crates/` or `src-tauri/src` is touched,
+so the workspace suite grades the source task #33 landed, and the 332 tests it passes are the same 332
+that section's read reported. The page is still verified by loading it over HTTP with the two emits
+fetched rather than inside a webview. The installed `luci-browser` 1.1.0 is untouched and `esu` is not
+installed: the deb declares `Conflicts: luci-browser` and `Replaces: luci-browser`, so installing it
+removes that package, and that step needs the owner's decision and root. The drive read 237,735,936
+bytes available and `/` read 209,642,889,216 bytes in the same command as the tab-list run, so its
+scratch went to the default TMPDIR on `/` and the gate took 18.8 seconds.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #34 The instruments rows a12 and a14 name | New `tools/document-webview-local.sh`, 149 lines, reading row a12 in three rows with one `PATTERN` serving all three. `tools/check-bundle-config.mjs` gains `dependencyKeys`, the row `manifest-names-no-wry-dependency` and the self-test case `manifest-takes-wry-directly`, and its header reads fifteen breaks. `package.json` gains `test:tabs` and `test:webview`, and `check` carries both between `test:render` and `test:nav`. `docs/navigation-plan.md` records where a11, a12 and a14 land, replaces a12's described control with the one that landed and why, corrects a14's two stale line citations to `:230` and `:66`, and updates the section 8 table. | `dash tools/document-webview-local.sh` reads three `ok` lines and PASS, exit 0, the third naming `src/webview/mod.rs:1043`. Against a copy of the tree with the call appended to `create_tab`, the first row reads FAIL at `src-tauri/src/main.rs:249` and exit 1; against a copy with `PATTERN` spelled `initialisation_script`, rows one and two read `ok` and the third reads FAIL, exit 1. `node tools/check-bundle-config.mjs` reads PASS over 13 rows, exit 0, and its `self-test` reads PASS over 15 breaks each tripping the row named for it and no other, exit 0. `sh tools/tab-list-local.sh` reads PASS with the control at 4 rows and three breaks each moving one named row, exit 0, 18.8 s. `npm run check` over this tree reads CHECK_RC=0 over 716 lines and 40,188 bytes, log `$HOME/tmp/npm-check-task34.log`: 332 tests passed over 26 `test result:` lines with 0 failed, and PASS for release version, version self-test 6 breaks, bundle config 13 rows, bundle config self-test 15 breaks, shell mutants 45 of 45, shell render 8 rows, tab list 4 rows, document webview 3 rows, nav front-end 10 rows, license boundary 6 crates and licensing 7 of 7. A scan of that log for `^FAIL`, `^error` or `error[` reads no line, and the three lines matching `panicked` are the test name `tests::malformed_json_is_reported_not_panicked ... ok`. The rooted scan `git ls-files -z \| xargs -0 grep -c initialization_script` read two files before this commit, both prose, and `grep -n wry src-tauri/Cargo.toml` read no line, rc 1. |

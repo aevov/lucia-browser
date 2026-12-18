@@ -26,8 +26,8 @@
 // same document at definitions.BundleConfig.properties.targets.description.
 //
 // self-test copies the files these rows read into a scratch directory and applies one break at a
-// time, requiring exactly the row named for that break to report it. Fourteen breaks: seven edit the
-// copied config, two edit the front-end source, one edits the capability, two edit the bundle
+// time, requiring exactly the row named for that break to report it. Fifteen breaks: seven edit the
+// copied config, two edit the front-end source, one edits the capability, three edit the bundle
 // manifest, one edits the workflow and one edits the shell source that carries the served
 // document's policy. No break removes an input another row reads, so a case that trips two rows is a
 // defect in these rows and fails the run.
@@ -83,6 +83,29 @@ function profileRelease(text) {
     const line = raw.trim();
     if (line.startsWith("[")) {
       inside = line.replace(/[[\]]/g, "").trim() === "profile.release";
+      if (inside) seen = true;
+      continue;
+    }
+    if (!inside || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    reads[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+  }
+  return seen ? reads : null;
+}
+
+// dependencyKeys returns the keys written under [dependencies], or null when the manifest declares
+// no such table. The same line reader as profileRelease, for the same reason: the tree carries no
+// TOML dependency, and what this row reads is Cargo's own rule about which table a dependency is
+// written in.
+function dependencyKeys(text) {
+  const reads = {};
+  let inside = false;
+  let seen = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("[")) {
+      inside = line.replace(/[[\]]/g, "").trim() === "dependencies";
       if (inside) seen = true;
       continue;
     }
@@ -263,21 +286,40 @@ function grade(root, out) {
     unpainted.length > 0 ? `style-src 'self' would drop what these carry: ${unpainted.join("; ")}` : "",
   );
 
-  // The two rows below grade how the shipped binary is linked rather than what the bundler packs.
-  // They are here because the bundle is its own Cargo workspace: the [profile.release] table in the
-  // repository's root Cargo.toml is not read by this build, so nothing else in the tree states
-  // whether the artifact keeps its symbol table.
+  // The three rows below grade how the shipped binary is linked and what it is allowed to link
+  // against, rather than what the bundler packs. They are here because the bundle is its own Cargo
+  // workspace: the [profile.release] table in the repository's root Cargo.toml is not read by this
+  // build, so nothing else in the tree states whether the artifact keeps its symbol table or which
+  // webview crate the manifest names.
   const manifestPath = join(root, "src-tauri/Cargo.toml");
   if (!existsSync(manifestPath)) {
     emit("bundle-binary-is-stripped", `no ${manifestPath}`);
+    emit("manifest-names-no-wry-dependency", `no ${manifestPath}`);
   } else {
-    const profile = profileRelease(readFileSync(manifestPath, "utf8"));
+    const manifestText = readFileSync(manifestPath, "utf8");
+    const profile = profileRelease(manifestText);
     emit(
       "bundle-binary-is-stripped",
       profile === null
         ? "src-tauri/Cargo.toml declares no [profile.release] table, so the bundle links with the default profile and the shipped binary keeps its symbol table"
         : profile.strip !== "true"
           ? `[profile.release] strip reads ${JSON.stringify(profile.strip)}: an unstripped binary publishes every internal function name of the engine it links`
+          : "",
+    );
+
+    // Row a14's third read, which docs/navigation-plan.md section 6 names beside the two above. The
+    // manifest takes `tauri` and not `wry`: tauri depends on wry, so the binary reaches the webview
+    // through the wrapper the window and capability APIs are written against. Naming wry here would
+    // put the raw webview builder in the same graph as the commands `browser-shell` produces, and
+    // `src-tauri` is excluded from the root workspace, so the bundle job's `cargo build --release`
+    // is the only compile read on this manifest.
+    const dependencies = dependencyKeys(manifestText);
+    emit(
+      "manifest-names-no-wry-dependency",
+      dependencies === null
+        ? "src-tauri/Cargo.toml declares no [dependencies] table, so this read is not graded"
+        : "wry" in dependencies
+          ? `src-tauri/Cargo.toml names wry = ${JSON.stringify(dependencies.wry)} in [dependencies]: the manifest takes the webview directly rather than through tauri`
           : "",
     );
   }
@@ -429,6 +471,12 @@ const CASES = [
     row: "bundle-binary-is-stripped",
     file: "src-tauri/Cargo.toml",
     text: (t) => t.replace("[profile.release]", "[profile.dev]"),
+  },
+  {
+    name: "manifest-takes-wry-directly",
+    row: "manifest-names-no-wry-dependency",
+    file: "src-tauri/Cargo.toml",
+    text: (t) => t.replace("[dependencies]\n", "[dependencies]\nwry = { version = \"2\", features = [] }\n"),
   },
   {
     name: "bundle-job-sets-no-remap",

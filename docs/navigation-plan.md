@@ -344,12 +344,31 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `tools/nav-front-local.sh` emits through the same example and grades `tools/nav-front-test.mjs`,
   whose expected labels likewise come from its own command line. One cell of that gate reverses the
   strip and requires `the_strip_prints_the_entries_in_the_order_the_list_gave` to report it, because
-  the membership row sorts both sides and a strip that reordered would agree with it.
+  the membership row sorts both sides and a strip that reordered would agree with it. Both halves
+  run locally: `npm run test:tabs` runs `tools/tab-list-local.sh` and `npm run test:nav` runs
+  `tools/nav-front-local.sh`, and `npm run check` carries both. Before task #34 no script and no CI
+  job ran the first of them, so the row's first instrument was written and unrun.
 - a12 — the increment adds no initialization script to a document webview. Graded by a grep over
   `src-tauri/src` for `initialization_script` (`tauri-2.13.1/src/webview/mod.rs:1043`) requiring
   zero, carrying the app page's own count as the case where a match is expected. Fails when a
   bridge is injected into a document the mesh served, which would give mesh-served script the
-  same reach the app page has.
+  same reach the app page has. Landed as `tools/document-webview-local.sh`, run by
+  `npm run test:webview`. The read counts `initialization_script` over `src-tauri/src` and requires
+  zero. The control this row first described — the app page's own count — is not what landed, and
+  the reason is recorded here rather than left as an intention: a count taken in a place this tree
+  expects to match still leaves the pattern free to be mistyped, because the injected copy carries
+  whatever string the script writes. What landed instead is
+  `the-pattern-matches-the-identifier-tauri-names`, which reads the tauri version
+  `src-tauri/Cargo.lock` pins, finds that crate's source under CARGO_HOME and requires
+  `pub fn initialization_script(` to be declared in its `src/webview/mod.rs`. On this host that read
+  names `src/webview/mod.rs:1043`, the line above. `the-grep-fires-on-the-injected-script` is the
+  other control: it copies `src-tauri/src` under TMPDIR, appends the call to the one builder chain
+  the tree holds — `create_tab`, which opens a typed address in a window the binary does not hold
+  yet — and requires the count to rise from 0 to 1. The copy is not compiled; the read is that the
+  grep fires on the edit this row refuses. Both controls were read against an edited copy of the
+  tree: the injected call turns the first row red at its own line, and a pattern spelled
+  `initialisation_script` leaves the first two rows green and turns the third red, which is the case
+  the third exists for.
 - a13 — a refusal reaches the front-end as a named state and never as an empty document:
   `navigate` on a refused address returns the state string from the dispatch table or from
   `Outcome::transport()`, and the address bar keeps what was typed. Graded over each refusal in
@@ -373,10 +392,16 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `a_refusal_keeps_the_typed_address_and_a_load_does_not` to report it.
 - a14 — the three boundary reads that cover the new code still read green:
   `the-binary-names-no-card-field` in `tools/shell-render-local.sh:151` reads 0 matching lines in
-  `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:205` reads no
-  offender against the source set at `:64`; and `src-tauri/Cargo.toml` names no `wry` dependency.
+  `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:230` reads no
+  offender against the source set at `:66`; and `src-tauri/Cargo.toml` names no `wry` dependency.
   Fails when a command returns a struct whose serialised field is one of the five names, when the
-  config names an origin that set does not carry, or when the manifest takes wry directly.
+  config names an origin that set does not carry, or when the manifest takes wry directly. Landed as
+  three reads: the first two already ran, under `npm run test:render` and `npm run test:bundle`;
+  the third is `manifest-names-no-wry-dependency` in `tools/check-bundle-config.mjs`, which reads
+  `[dependencies]` of `src-tauri/Cargo.toml` with the line reader the `[profile.release]` row uses
+  and is broken by the self-test case `manifest-takes-wry-directly`. It ran nowhere before task
+  #34, and `npm run test:bundle` now carries it beside the other two, with the self-test reading
+  fifteen breaks.
 
 ## 7. What this increment does not do
 
@@ -421,10 +446,10 @@ examples and needs no webkit headers either.
 | a8 | `cargo test -p browser-shell --locked`, mutants in `tools/shell-mutants.sh` | this machine |
 | a9 | `cargo test -p browser-shell --locked`, over the fixture in `shell/src/testserver.rs` | this machine |
 | a10 | the same suite, and `document-surface-serves-an-empty-policy` in `tools/shell-mutants.sh` | this machine |
-| a11 | `tools/tab-list-local.sh` over `shell/examples/tabs_json.rs`, grading `tools/tab-list-test.mjs`; the front-end half by `tools/nav-front-local.sh` over the same example, grading `tools/nav-front-test.mjs` | this machine |
-| a12 | a grep over `src-tauri/src`, beside `tools/shell-render-local.sh:151` | this machine |
+| a11 | `tools/tab-list-local.sh` over `shell/examples/tabs_json.rs`, grading `tools/tab-list-test.mjs`, run by `npm run test:tabs`; the front-end half by `tools/nav-front-local.sh` over the same example, grading `tools/nav-front-test.mjs`, run by `npm run test:nav` | this machine |
+| a12 | `tools/document-webview-local.sh`, run by `npm run test:webview` | this machine |
 | a13 | the same suite as a8, and `tools/nav-front-local.sh` over `shell/examples/outcome_json.rs` | this machine |
-| a14 | `tools/shell-render-local.sh`, `node tools/check-bundle-config.mjs`, and a read of `src-tauri/Cargo.toml` | this machine |
+| a14 | `tools/shell-render-local.sh`, and `node tools/check-bundle-config.mjs`, which carries the card-payload read's neighbour, the policy read and the manifest read | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 
 The instrument mapping at the end of `docs/browser-shell-plan.md` section 5 is the pattern this

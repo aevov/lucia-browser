@@ -30,11 +30,13 @@
         "test:shell": "cargo test -p browser-shell --locked",
         "mutants:shell": "sh tools/shell-mutants.sh",
         "test:render": "sh tools/shell-render-local.sh",
+        "test:tabs": "sh tools/tab-list-local.sh",
+        "test:webview": "sh tools/document-webview-local.sh",
         "test:nav": "sh tools/nav-front-local.sh",
         "test:bundle": "node tools/check-bundle-config.mjs && node tools/check-bundle-config.mjs self-test",
         "test:version": "sh tools/check-version.sh && sh tools/check-version.sh self-test",
         "test:names": "sh tools/check-no-operator-name.sh && sh tools/check-no-operator-name.sh self-test",
         "test:licensing": "sh tools/check-licensing.sh && sh tools/check-licensing-mutants.sh",
-        "check": "npm run fmt:check && npm run lint && npm run test:version && npm run test:bundle && npm test && npm run mutants:shell && npm run test:cod && npm run test:qns && npm run test:engine && npm run test:render && npm run test:nav && npm run test:licensing"
+        "check": "npm run fmt:check && npm run lint && npm run test:version && npm run test:bundle && npm test && npm run mutants:shell && npm run test:cod && npm run test:qns && npm run test:engine && npm run test:render && npm run test:tabs && npm run test:webview && npm run test:nav && npm run test:licensing"
     }
 }
