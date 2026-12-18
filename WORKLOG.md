@@ -851,3 +851,45 @@ this sentence is the completed read.
 | Task | Change | Verification read |
 | --- | --- | --- |
 | #34 continued The citations its own edit moved | `docs/navigation-plan.md:190` reads `tools/check-bundle-config.mjs:66` where it read `:64`, and `:292` reads `:345-370` where it read `:268-293`. `tools/check-bundle-config.mjs:63-65` no longer says the front-end has no address bar; it says the page loads one same-origin page, hands the address bar's text to `invoke` instead of to the network, and reaches Rust by IPC. No other file changes. | `sed -n '66p;230p;345p;370p' tools/check-bundle-config.mjs` prints the constant, the `csp-names-no-remote-origin` emit, the capability block's first line and its closing `);`, so each citation resolves to what it claims. `wc -l` reads 569 before and after the comment edit, and a `grep -rn "check-bundle-config\.mjs:[0-9]"` over the tree reads four citations: three in the plan at `:66`, `:230` and `:345-370`, all resolving, and one in this file at `:409`, which is the dated record left frozen. `grep -Rnw` over `src/` for the five network entry points reads 0 lines, which is the read that keeps row a14's conclusion true after the address bar landed. `npm run test:bundle` reads PASS over 13 rows and PASS over 15 self-test breaks, exit 0. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows, exit 0. `gh run view 50390594014 --json status,conclusion,jobs` reads `{"conclusion":"success"}` with ten jobs all `success`, including `tauri bundle (deb)`. The drive source read `/dev/sda1` and `/` read 209,651,081,216 bytes available in the same command as the stamp above; no build ran, so no scratch was redirected. |
+
+## 2026-12-18 — the COD conductor integration plan (task #35)
+
+`docs/release-checklist.md` section 8 names three things a `0.1.x` release does not claim: navigation,
+persistence, and what a live conductor read needs. The first landed with tasks #28 to #34. The second
+is task #15 and waits on the storage tier recorded in `docs/browser-shell-plan.md` section 6. The
+third is this task's subject, and the survey behind it read a fact the checklist does not record: the
+conductor path is not merely unread by a live conductor, it is unreachable from the browser at all.
+`shell/src/cod.rs` is exported at `shell/src/lib.rs:34` and graded by six rows of the shell suite and
+two mutants, and no command in `src-tauri/src/main.rs` calls it.
+
+`docs/cod-integration-plan.md` is new, 277 lines over eight sections. Section 1 reads the tree as it
+stands: the path, the reader's three refusals, the eleven commands the bundle exposes, and the host
+survey — a derived registry is served under the operator's sites root, its size differs from the
+canonical file the sync tool derives it from, and no loopback HTTP endpoint answers that route today,
+so a live read would fail at the connection and not at verification. Section 2 tabulates the three
+arguments `resolve_conductor` takes and why none of them is a value this repository can hold. Section
+3 records the three decisions those reads force, and the first is the owner's: where the registry
+digest comes from. Section 4 is the rule about what the page may print, which separates the `cip` —
+an identifier whose grammar section 5.4 already states and whose values the committed fixture carries
+— from `cod_url`, a mesh URL the page must not render. Section 5 is what changes per directory,
+including that `shell/src/` changes nothing and that a new `shell/examples/cod_json.rs` binds an
+ephemeral loopback port as the module's own listener does. Section 6 is acceptance rows a15 to a19,
+each naming the edit that fails it. Section 7 is what the increment does not do. Section 8 maps each
+row to its instrument and to where it runs.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #35 The COD conductor integration plan | `docs/cod-integration-plan.md` is new, 277 lines. No file under `shell/`, `crates/`, `src/`, `src-tauri/` or `tools/` changes, and no code lands. The plan takes the operator typing the digest as this increment's pin source and records a release recording it as the follow-up, and it refuses the third option — a digest read from a file beside the registry — as circular, which is the failure PROTOCOLS.md section 5.6 rule 1 exists to prevent. | Every line citation was read back against its source before the commit: `shell/src/lib.rs:34` for the export, `shell/src/cod.rs:27` for the enum, `:50` for the `Some(pin)` call, `:284` for the ephemeral listener and `:74-78` for the fixture's own statement that it carries no production conductor identity; `crates/cod-client/src/gateway.rs:26` for `fetch_registry`, `:65` for the scheme refusal, `:86-87` for the URL's loopback check and `:109-110` for the resolved address's; the eleven command line numbers in `src-tauri/src/main.rs` and the `expect` at `:150`; and `src-tauri/Cargo.toml:1` for the workspace split. The absence read is a word-boundary one: `grep -rnw cod src-tauri/src/` and `grep -rnw cod src/` each return 0 lines, while the substring reads return 1 and 6 and are all inside longer words ("accepted", "code", "encoder"), so the plan records both readings rather than the one that looks like a hit. The host survey read the derived registry at 6,285 bytes and the canonical file at 7,494, and probed five loopback ports for `/cod/registry.json`, reading 404 at three, 401 at a fourth and a refused connection at a fifth; no path and no digest is recorded in the plan, because the repository carries neither and a digest written here would be a pin the next re-derivation does not match. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows with the new file in the tracked set. The house-rule reads over the plan return 0 bold spans, 0 lines matching the banned figurative words, 0 SPDX lines and 0 occurrences of the confidential path strings, at 277 lines. |
+
+What this plan does not decide. Where the registry digest a read is verified under comes from: the
+operator typing it into the window, a release of this repository recording it, or a file beside the
+registry the gateway serves. The plan takes the first because it lands inside the bundle without a
+release process and because a wrong digest is refused rather than accepted, and it refuses the third
+as circular. The second is recorded as the follow-up and changes where the operator reads the digest
+from, not what the code checks, so row a15 is the same row under either. Whether a live conductor read
+ships is also undecided and is not this increment's: it needs a gateway the operator starts, a digest
+from an independent record, and an instrument of the shape `tools/qns-live-read.sh` already holds. No
+row in section 6 needs that gateway, so every one of them is readable on this machine; the compile
+read belongs to the `bundle` job of `.github/workflows/ci.yml`, by the owner's standing instruction
+to keep builds off this host.
+
