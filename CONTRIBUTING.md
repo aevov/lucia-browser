@@ -36,12 +36,15 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
 `sh tools/check-licensing.sh` grades that boundary: a crate under `crates/` needs `license = "GPL-3.0-only"` in its manifest, the GPL text at `crates/<name>/LICENSE`, and the two `// SPDX-` header lines at the top of every file under its `src/`, `examples/` and `tests/`; and no manifest outside `crates/` may declare GPL. `shell/Cargo.toml` declares MIT and ships that text at `shell/LICENSE`.
 
 ## Pull Request Process
-1.  Run the checks. CI runs all of them on the runner, so a local build is optional:
+1.  Run the checks. Seven CI jobs grade what `README.md` names, and no job runs this list: `npm run check`
+    is the local aggregate, and the maintainer-host reads named below run on a machine holding the
+    private checkout. A local compile is optional:
     ```bash
-    npm run check     # fmt, clippy -D warnings, the version and bundle-config gates, the
-                      # feature matrix, the renderer gate, the licensing gate
+    npm run check     # fmt, clippy -D warnings, the version and bundle-config gates, the engine
+                      # tests, the shell mutants, the renderer and licensing gates, the four
+                      # maintainer-host front-end reads and the document claims
     ```
-    Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:shell`, `npm run test:render`, `npm run test:tabs`, `npm run test:webview`, `npm run test:nav`, `npm run test:codfront`, `npm run test:bundle`, `npm run test:version`, `npm run test:licensing`.
+    Narrower: `npm test`, `npm run test:cod`, `npm run test:qns`, `npm run test:engine`, `npm run test:shell`, `npm run test:render`, `npm run test:tabs`, `npm run test:webview`, `npm run test:nav`, `npm run test:codfront`, `npm run test:bundle`, `npm run test:version`, `npm run test:licensing`, `npm run test:docs`.
 2.  If you touched the COD coordinate, run `sh tools/parity-local.sh` against a cr8OS checkout and include its rows. `cod-client` must agree with the mesh module, and each mutant row must still move.
 3.  If you touched the QNS record, frame or query layer, run `sh tools/qns-parity-local.sh` (same requirement, on the record and frame fixtures) and, when a node is running locally, `sh tools/qns-live-read.sh`. Both are maintainer-host reads: the first needs `specs/qns/` and `specs/htq/`, the second needs `127.0.0.1:47832`.
 4.  If you touched `shell/`, run `npm run mutants:shell`. It breaks each rule the acceptance rows in `docs/browser-shell-plan.md` section 5 grade, and requires the rows named for each break to fail and no others; a mutant that leaves the suite green means the row cannot see that rule. That script's job in CI also reads `cargo tree -p browser-shell --locked`, which is row a5: a webview type reaching the shell would make every headless check depend on system libraries.
@@ -57,9 +60,18 @@ Lucia uses a **Hybrid Licensing Model**. Please be aware of where your code live
     of the register appears in a tracked path, and this repository holds no copy of the register.
     Its self-test then applies four breaks to a scratch repository and requires each to report the
     row named for it and no other.
-9.  Update documentation if you change behavior.
-10.  Open a Pull Request against the `main` branch.
-11.  A maintainer from **WPWakanda LLC** will review your code.
+9.  If you changed a figure in `README.md` or `ARCHITECTURE.md` — a command count, a path, a CI job
+    count, a feature-matrix entry count or a row count — run `npm run test:docs`. It reads each figure
+    off the file that carries it and compares it against the number the document prints: the manifest's
+    script keys, the paths under `src/` and `shell/`, the `#[tauri::command]` registrations in
+    `src-tauri/src/main.rs`, the job keys and the matrix entries in `.github/workflows/ci.yml`, the
+    sentence naming the machine-only gates, and the two row counts. Nine controls follow the rows. Each
+    copies the tree, plants the edit the row refuses, requires the plant to be visible in the copy and
+    requires the named row to fail and no other. No compile. The instrument reads those two documents
+    and nothing else, so a figure in `CONTRIBUTING.md` or in `docs/` has no gate behind it.
+10.  Update documentation if you change behavior.
+11.  Open a Pull Request against the `main` branch.
+12.  A maintainer from **WPWakanda LLC** will review your code.
 
 ## 🐛 Reporting Issues
 Please use the GitHub Issue Tracker to report bugs or request features. Be as specific as possible!

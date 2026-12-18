@@ -14,9 +14,9 @@ The **UOE** is responsible for real-time resource allocation. It uses cognitive 
 ---
 
 ## 2. Hybrid Orchestration Model
-Lucia's interface has two modes. As of 2026-12-15 the spatial canvas below (Mode B) is the
-one with code in this repository, and it is the half `docs/browser-shell-plan.md` grades;
-Mode A is a design.
+Lucia's interface has two modes and both have code in this repository as of 2026-12-18. Mode A is
+the tab strip, the address bar, the status row and the conductor row, each bound to a command the
+binary holds; Mode B is the canvas the engine's draw queue paints. Neither persists a layout.
 
 ### 🏙️ Mode A: Unified Tabs (Traditional)
 For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
@@ -26,7 +26,7 @@ For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
 
 The tab strip, the address bar and the status row are in this repository as of 2026-12-18:
 `src/index.html` holds them above the canvas, `src/render/nav.js` reads the two strings the binary
-returns and `src/main.js` binds them to `list_tabs` and the nine window commands. The document
+returns and `src/main.js` binds them to the nine window commands `README.md` names. The document
 surface is there too: `src-tauri/src/main.rs` registers an asynchronous protocol handler on the
 scheme `browser_shell::SCHEME` names, and that handler calls `browser_shell::serve`, so the bytes
 `Resolver::fetch` read reach a webview on Lucia's own scheme. The COD resolution path is complete on
@@ -69,7 +69,7 @@ Lucia supports the next generation of decentralized communication:
 | `crates/cod-client` | COD coordinate and registry verification | in the tree |
 | `crates/qns-client` | QNS record layout, codec, BIP-340 verification, forwarder path | in the tree |
 | `shell/` | browser shell library: the draw-queue session, the card layout, the `.q` forwarder path and the COD conductor path | in the tree |
-| `src/` | the front-end: the canvas and the card renderer `src/render/cards.js`, beside the address bar, tab strip and status row and the renderer `src/render/nav.js` | in the tree |
+| `src/` | the front-end: the canvas and the card renderer `src/render/cards.js`, beside the address bar, tab strip and status row and the renderers `src/render/nav.js` and `src/render/cod.js` | in the tree |
 | `src-tauri/` | the Tauri binary: twelve commands and one protocol handler over `browser-shell`, built by CI | in the tree |
 
 QuantumFS stores and retrieves chunks. Replication, erasure coding and error

@@ -179,6 +179,26 @@ jobs:
           sh tools/check-version.sh
           sh tools/check-version.sh self-test
 
+  documents:
+    name: what the published documents claim about the tree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # README.md and ARCHITECTURE.md publish a command total, a CI job count, a feature-matrix
+      # entry count, four machine-only gates and two row counts. Each figure is read off the file
+      # that carries it and compared against the one the document prints, so a gate that gains a
+      # read turns the document red rather than turning the gate red. The nine controls after the
+      # rows plant each refused edit in a copy of the tree and require the row named for it to fail
+      # and no other. Nothing here compiles: the only script it runs is
+      # tools/cod-rows-local.sh, which reads text and a git index.
+      - name: the documents' claims, then the nine controls
+        run: sh tools/check-doc-claims.sh
+
   bundle:
     name: tauri bundle (deb)
     runs-on: ubuntu-latest

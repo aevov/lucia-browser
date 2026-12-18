@@ -31,9 +31,9 @@ Lucia is powered by the **Nara Engine**, the world's first Hyper-Orchestration b
 
 ### Prerequisites
 - **Rust Toolchain**: Install via [rustup.rs](https://rustup.rs/).
-- **Node.js**: used by the `npm run` aliases. Some call `cargo`; two run Node directly,
-  `npm run test:render` against `tools/shell-render-test.mjs` and `npm run test:bundle`
-  against `tools/check-bundle-config.mjs`. No package is installed and there is no
+- **Node.js**: used by the `npm run` aliases. One runs Node itself, `npm run test:bundle` against
+  `tools/check-bundle-config.mjs`; the others run `sh` against a script under `tools/`, call `cargo`,
+  or call another alias. No package is installed and there is no
   `node_modules` directory: `package.json` sets `"type": "module"` so Node imports the
   front-end sources as they are.
 - **Tauri CLI**: not needed on your machine. `src-tauri/` is a cargo workspace of its own and
@@ -58,18 +58,22 @@ npm run test:bundle
 # One release number across the ten declarations that carry it. No compile.
 npm run test:version
 
-# The same through npm, plus the feature matrix and the licensing gate
+# What README.md and ARCHITECTURE.md claim about the tree. No compile.
+npm run test:docs
+
+# The engine tests through npm, then the whole set
 npm test
 npm run check
 ```
 
-Every check above also runs in CI (`.github/workflows/ci.yml`): the format check,
-`clippy -D warnings`, a release build and a five-entry feature matrix; the shell's mutation
-rows and its dependency-boundary read; the card-renderer gate; the licensing gate and the run
-that grades it; the release-version gate and its self-test; and a Tauri bundle job that grades
-`src-tauri/tauri.conf.json` before it compiles, then prints the artifact digest in its job
-summary. Nothing
-here has to be compiled locally.
+Seven CI jobs grade the checks named above (`.github/workflows/ci.yml`), each running its own script
+rather than an alias: the format check, `clippy -D warnings`, a release build and a five-entry
+feature matrix; the shell's mutation rows and its dependency-boundary read; the card-renderer
+gate; the licensing gate and the run that grades it; the release-version gate and its self-test; a
+job that reads what these two documents claim about the tree and plants each refused edit in a copy;
+and a Tauri bundle job that grades `src-tauri/tauri.conf.json` before it compiles, then prints the
+artifact digest in its job summary. `npm run check` is the local aggregate and no job runs it.
+Nothing here has to be compiled locally.
 Results are on the Actions tab.
 Four gates run on this machine and in no CI job: `npm run test:tabs`, `npm run test:webview`,
 `npm run test:nav` and `npm run test:codfront`. The last of them builds

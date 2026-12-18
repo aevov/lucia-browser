@@ -1016,3 +1016,86 @@ from 336, the four added comment lines. `docs/cod-integration-plan.md` reads 460
 9 table carries 4 pipes in every row. CI run 50405092664 for the tip `191a75c` reads `completed
 success` over ten jobs, `tauri bundle (deb)` among them, which is the compile read for the deb and the
 only place the bundle is built.
+
+## 2026-12-18 — the documents' own claims, and the instrument that reads them (task #14)
+
+Task #14's criterion is that every published document states the capability surface the tests grade and
+that no claim in `README.md` or `ARCHITECTURE.md` runs ahead of the code. Reading the two documents
+against the tree found five claims that did not hold. Four repairs are line-neutral in
+`ARCHITECTURE.md`, which reads 87 lines before and after; the fifth adds lines to `README.md`.
+
+- `ARCHITECTURE.md:17-19` said the spatial canvas was the half with code in this repository and that
+  Mode A is a design. That has been false since task #32: `src/index.html` holds the tab strip, the
+  address bar, the status row and the conductor section, and `src/main.js` binds each of them to a
+  command the binary registers. The three lines now name both modes as code in the tree and state that
+  neither persists a layout, which task #15 has not landed.
+- `ARCHITECTURE.md:29` said `src/main.js` binds the three widgets to `list_tabs` and the nine window
+  commands. `list_tabs` is one of the nine, so the phrase named ten. It now names the nine and points
+  at `README.md` for the list rather than restating a total, because the twelfth command is not a
+  window command and a second figure here would be a second thing to keep in step.
+- `ARCHITECTURE.md:72`'s path table named `src/render/nav.js` and not `src/render/cod.js`, which task
+  #38 added.
+- `README.md:34-36` said two aliases run Node directly and named `tools/shell-render-test.mjs` for
+  `test:render`. Measured off `package.json`: exactly one alias carries `node` in its command,
+  `test:bundle`; twelve carry `sh tools/`; eight call `cargo`; and `check` chains fifteen aliases plus
+  `npm test`. The bullet now states that split without a script count, because a count of scripts goes
+  stale on the next alias and no instrument reads it. The bullet keeps its five lines, so the Tauri
+  route at `:39-42` did not move.
+- `README.md:69-77` said "Every check above also runs in CI". False in both directions: four aliases
+  run on this machine and in no job, `npm run check` itself is in no job, and no job count was stated.
+  The paragraph now names seven jobs, says each runs its own script rather than an alias, and leaves
+  the sentence about the four machine-only gates that follows it unchanged.
+
+Two instruments are new. `tools/doc-claims-test.mjs`, 490 lines and nine rows, reads each published
+figure off the file that carries it and compares it against the number the document prints: the
+manifest's script keys against the aliases `README.md` names; every backticked path token in both
+documents against the tree; the `#[tauri::command]` registrations in `src-tauri/src/main.rs` against
+the command count both documents publish, skipping a figure the word `window` qualifies; the job keys
+and the matrix entries in `.github/workflows/ci.yml` against the two counts `README.md` publishes; the
+sentence naming the machine-only gates, requiring its printed count to equal the alias count it lists
+and requiring none of those aliases to appear in a job's command lines; and the two row counts against
+what `tools/cod-rows-local.sh` and `tools/cod-front-test.mjs` print. No count in the reader is a
+constant. A token that does not resolve in this tree is accepted only when a `tools/*.sh` script reads
+it from a path variable, which is how `specs/qns` and `specs/htq` pass without the instrument carrying
+a skip list.
+
+`tools/check-doc-claims.sh`, 276 lines and eleven cells, drives the reader and carries the controls.
+Cell 1 runs `tools/cod-rows-local.sh` over the tree and reads 42. Cell 1b copies the tree, inserts one
+more assertion into it, requires the plant to be visible in the copy and requires the count to read 43,
+which is the read showing that figure is derived and not pinned. Cells 3 to 11 each copy the tree, run
+the plant written for one row, require the plant to be visible there, run the reader and require the
+named row to fail and no other. Plants are files written by quoted heredocs rather than strings handed
+to `eval`: two of them name a backticked path, and `eval` re-parses its argument, so a backtick inside
+a double-quoted plant string would have run as a command substitution.
+
+Three paths carry the change. `package.json` gains `test:docs` and carries it at the end of `check`.
+`.github/workflows/ci.yml` gains the `documents` job before `bundle`, the seventh, and the reader's row
+7 drops comment lines before testing whether a job runs a machine-only gate: the new job's own comment
+names `tools/cod-rows-local.sh`, and a whole-file read would have read that comment as a job running
+the gate it names. `CONTRIBUTING.md` gains step 9 and the three steps after it are renumbered; its
+step 1 no longer says CI runs the whole list, and its narrower-alias line carries `npm run test:docs`.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #14 The five document claims | `ARCHITECTURE.md` changes 5 lines and moves none: `:17-19` states both modes as code, `:29` names the nine window commands without adding `list_tabs` to them, `:72` carries `src/render/cod.js`. `README.md` changes 15 lines for 11: the Node bullet states the one-alias-that-runs-Node split it measured, the checks block gains `npm run test:docs` with its comment, and the CI paragraph names seven jobs and says no job runs `npm run check`. | `git show HEAD:README.md \| wc -l` reads 171 and `wc -l README.md` reads 175; `ARCHITECTURE.md` reads 87 before and after. Every path token the reader tests is a `git ls-files` path except two, which the driver's own read attributes to `tools/qns-parity-local.sh`. `grep -c '^#\[tauri::command\]' src-tauri/src/main.rs` reads 12. |
+| #14 The instrument, the script key and the CI job | `tools/doc-claims-test.mjs` is new, 490 lines, nine rows, no constant count in it. `tools/check-doc-claims.sh` is new, 276 lines, eleven cells, POSIX sh, no compiler, `dash -n` clean. `package.json` gains one script line and one term in `check`. `.github/workflows/ci.yml` gains 20 lines and the `documents` job. `CONTRIBUTING.md` goes from 72 to 84 lines: step 1 corrected, `test:docs` added to the alias list, step 9 new, steps 9 to 11 renumbered to 10 to 12. | `TMPDIR=$HOME/tmp/lucia-doc-scratch sh tools/check-doc-claims.sh` reads `rows graded: 9, failing: 0`, eleven `ok` cells, nine controls each printing "the planted edit fails the named row and the other 8 rows stay green", and `PASS document claims` at rc 0. `npm run test:docs` runs verbatim and reads the same PASS at rc 0. `node tools/check-bundle-config.mjs` still reads PASS over 13 rows. `package.json` parses with 10 top-level keys and 22 scripts, and all 14 aliases the narrower list names exist as keys. No file in the tree cites a `CONTRIBUTING.md` line number, so the renumbering moves no anchor. Build placement: at the stamp 2026-12-18T23:24:30Z the drive source read `/dev/sda1` with 208,637,952 B available and `/` read 205,135,499,264 B, so `TMPDIR` was `$HOME/tmp/lucia-doc-scratch` and no compile ran. |
+
+What this pass moves and what it records rather than repairs.
+
+- `README.md:73` moved to `:77`. The checks block gained three lines above it and the CI paragraph
+  gained one. `docs/browser-shell-plan.md:46` cites `README.md:73`, and that citation was already
+  recorded stale at `WORKLOG.md:932-937` for a different reason — the sentence it points at no longer
+  supports the claim the plan makes with it — under the ruling that repairing two line numbers would
+  leave the false claim standing and the claim belongs to the plan that owns it. That ruling is not
+  revisited here; this bullet names the four-line move the repair caused. `WORKLOG.md:934` quotes the
+  old line number and is a dated record, so it stays frozen.
+- `docs/browser-shell-plan.md:97` cites `README.md:35` as naming the Tauri route. The route is at
+  `:39-42`. Recorded and not repaired: the defect is in a plan document's own citation set, task #14
+  grades `README.md` and `ARCHITECTURE.md`, and repairing one line number there would leave the rest of
+  that file's citations unread.
+- `CONTRIBUTING.md` and `docs/` carry figures no instrument reads. Step 9 now says so in as many words,
+  so the boundary of the gate is stated in the document a contributor reads rather than only in the
+  gate's own header. Extending the reader to those paths is not this task's scope.
+- `tools/check-doc-claims.sh` runs `tools/cod-rows-local.sh` ten times, once per copy, and that script
+  reads a git index. Each copy therefore carries `.git` and excludes every `target` directory; the
+  first version excluded `.git` and cell 1b failed with a message about row a19 having no subject.
