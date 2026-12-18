@@ -26,8 +26,8 @@
 // same document at definitions.BundleConfig.properties.targets.description.
 //
 // self-test copies the files these rows read into a scratch directory and applies one break at a
-// time, requiring exactly the row named for that break to report it. Thirteen breaks: seven edit the
-// copied config, one edits the front-end source, one edits the capability, two edit the bundle
+// time, requiring exactly the row named for that break to report it. Fourteen breaks: seven edit the
+// copied config, two edit the front-end source, one edits the capability, two edit the bundle
 // manifest, one edits the workflow and one edits the shell source that carries the served
 // document's policy. No break removes an input another row reads, so a case that trips two rows is a
 // defect in these rows and fails the run.
@@ -238,11 +238,13 @@ function grade(root, out) {
   emit("surface-csp-names-no-remote-origin", surfaceProblem);
 
   // A style attribute or a <style> block in the shipped page is dropped by style-src 'self', so
-  // the card colour would vanish only in the built app. The renderer writes through the CSSOM
-  // instead, which the policy does not touch, and this row keeps that from being an assumption.
+  // the card colour and the strip's selected tab would vanish only in the built app. The renderers
+  // write through the CSSOM and class names instead, which the policy does not touch, and this row
+  // keeps that from being an assumption.
   const inlineForms = [
     [join(root, "src/index.html"), [/<style\b/i, /\sstyle\s*=\s*["']/i]],
     [join(root, "src/render/cards.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
+    [join(root, "src/render/nav.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
     [join(root, "src/main.js"), [/setAttribute\(\s*["']style["']/, /\.style\.cssText\s*=/]],
   ];
   const unpainted = [];
@@ -398,6 +400,15 @@ const CASES = [
     row: "page-and-renderer-need-no-inline-style",
     file: "src/render/cards.js",
     text: (t) => `${t}\nexport const painted = document.createElement("div").setAttribute("style", "background: red");\n`,
+  },
+  {
+    // The navigation renderer is in the row's list because a module that is not named there escapes
+    // it without reporting: `inlineForms` reads only the paths it holds. This break is the read that
+    // the list holds it.
+    name: "navigation-paints-an-inline-style",
+    row: "page-and-renderer-need-no-inline-style",
+    file: "src/render/nav.js",
+    text: (t) => `${t}\nexport const painted = document.createElement("li").setAttribute("style", "background: red");\n`,
   },
   {
     name: "capability-names-an-unknown-window",

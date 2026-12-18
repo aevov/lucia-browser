@@ -75,6 +75,35 @@ drive read 244,297,728 B available and the root partition 211,762,561,024 B at 2
 so `CARGO_TARGET_DIR` was set to a directory on the root partition and nothing under
 `/mnt/cr8os-data` was written. The bundle job remains the read on the packed artifact.
 
+Status as of 2026-12-18T20:44:37Z, task #32: the front-end half has landed in `src/`, so a11's
+second half and a13's second claim are both in the tree. `src/render/nav.js` is the navigation
+renderer and exports five functions, four of which are pure: `readOutcome`, `strip`, `barValue`,
+`statusText` and the one that touches a document, `paintStrip`. `src/main.js` binds them to
+`#tabs`, `#address`, `#typed` and `#nav-status` and holds one piece of state, `selected`, which is
+null before a window is opened and stays null across a refusal. `src/index.html` gained the
+`nav.browser` element above the existing header, and `src/styles.css` gained the rules for it using
+the page's existing five hues. The outcome string is built by `browser_shell::outcome` and the
+family name by `Family::name`, both in `shell/src/navigate.rs`, so the vocabulary the front-end
+reads is decided in the crate rather than in `src/`; `src-tauri/src/main.rs` calls both and names no
+field of its own, which is what row a14's first read counts.
+
+The instrument is `tools/nav-front-local.sh`. It emits through `shell/examples/outcome_json.rs`
+and `shell/examples/tabs_json.rs` — the same two calls `create_tab`, `navigate` and `list_tabs`
+run — and grades `tools/nav-front-test.mjs` over an unedited copy and then over six breaks. The
+page was also loaded in a browser with the two emits fetched over HTTP, which is the read on
+`paintStrip` and on the three handlers' no-binary paths; `tools/nav-front-test.mjs` calls only the
+pure functions and says so in its own header. Row a12 still reads 0 for `initialization_script` in
+`src-tauri/src`, and a14's three reads are unchanged.
+
+Two documents were corrected in this commit for claims this one falsified. `ARCHITECTURE.md` read
+that a tab strip and an address bar are not in this repository, `README.md` read that the binary is
+one window with two commands, `SECURITY.md` read that the bundle has no address bar, and
+`docs/release-checklist.md` section 8 named navigation as an absent half; all four now state the
+tree as it is. `docs/browser-shell-plan.md` section 7 likewise. What no commit here changes is that
+the bundle has not been built or run on this machine: the compile read is still the `bundle` job,
+and the owner's report that opening Lucia showed an ACL entry and nothing else is answered by the
+page this commit lands, not by a run of the packed deb.
+
 ## 1. What the tree has today
 
 The bundle was one window, one page and two commands when this plan was written; it is eleven
@@ -309,7 +338,13 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   over the windows the binary holds, and a title that cannot be read is reported as the label
   rather than dropping the entry. `tools/tab-list-local.sh` emits through
   `shell/examples/tabs_json.rs` and grades `tools/tab-list-test.mjs`, whose expected labels and
-  titles come from its own command line rather than from the encoder's output.
+  titles come from its own command line rather than from the encoder's output. The front-end half
+  landed with task #32: `strip` in `src/render/nav.js` reads the two names and sorts nothing, and
+  `src/main.js` paints it onto `#tabs` after every command that changes the window list.
+  `tools/nav-front-local.sh` emits through the same example and grades `tools/nav-front-test.mjs`,
+  whose expected labels likewise come from its own command line. One cell of that gate reverses the
+  strip and requires `the_strip_prints_the_entries_in_the_order_the_list_gave` to report it, because
+  the membership row sorts both sides and a strip that reordered would agree with it.
 - a12 — the increment adds no initialization script to a document webview. Graded by a grep over
   `src-tauri/src` for `initialization_script` (`tauri-2.13.1/src/webview/mod.rs:1043`) requiring
   zero, carrying the app page's own count as the case where a match is expected. Fails when a
@@ -327,8 +362,15 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   refusal into a family instead. The command half landed with task #31: `navigate` and `create_tab`
   return the string `outcome` builds, whose `state` field carries the dispatch's state and whose
   `label` field is empty, so a refusal is a value the front-end prints rather than a success that
-  loaded nothing. The address bar that keeps what was typed is not there yet, and until it is, this
-  row's second claim is ungraded.
+  loaded nothing. The address bar that keeps what was typed landed with task #32: `barValue` in
+  `src/render/nav.js` returns the typed address for a refusal and `null` for the two families that
+  load something, and `src/main.js` writes that value into `#typed`, reading the window's own
+  address through `get_url` when it is `null` rather than composing an origin, because a
+  custom-scheme document is `lucia://localhost/…` on one platform and `http://lucia.localhost/…` on
+  another. `tools/nav-front-test.mjs` grades it over the strings `shell/examples/outcome_json.rs`
+  emitted, and `tools/nav-front-local.sh` breaks `barValue` in the cell
+  `the-address-field-loses-what-was-typed`, requiring
+  `a_refusal_keeps_the_typed_address_and_a_load_does_not` to report it.
 - a14 — the three boundary reads that cover the new code still read green:
   `the-binary-names-no-card-field` in `tools/shell-render-local.sh:151` reads 0 matching lines in
   `src-tauri/src`; `csp-names-no-remote-origin` in `tools/check-bundle-config.mjs:205` reads no
@@ -368,7 +410,9 @@ A bundle build on this machine. The compile read for every row above belongs to 
 of `.github/workflows/ci.yml`, by the owner's standing instruction. Rows a8 to a13 are graded by
 instruments that need no webkit headers: a8 and a9 by `cargo test -p browser-shell --locked`
 with mutants in `tools/shell-mutants.sh`, a10 and a13 by rows of the same suite, a11 and a12 by
-a Node test and a grep, and a14 by the three reads section 6 names.
+a Node test and a grep, and a14 by the three reads section 6 names. a11's second half and a13's
+second claim are graded by `tools/nav-front-local.sh`, which compiles `browser-shell` and its two
+examples and needs no webkit headers either.
 
 ## 8. The instruments, and which run them
 
@@ -377,9 +421,9 @@ a Node test and a grep, and a14 by the three reads section 6 names.
 | a8 | `cargo test -p browser-shell --locked`, mutants in `tools/shell-mutants.sh` | this machine |
 | a9 | `cargo test -p browser-shell --locked`, over the fixture in `shell/src/testserver.rs` | this machine |
 | a10 | the same suite, and `document-surface-serves-an-empty-policy` in `tools/shell-mutants.sh` | this machine |
-| a11 | `tools/tab-list-local.sh` over `shell/examples/tabs_json.rs`, grading `tools/tab-list-test.mjs` | this machine |
+| a11 | `tools/tab-list-local.sh` over `shell/examples/tabs_json.rs`, grading `tools/tab-list-test.mjs`; the front-end half by `tools/nav-front-local.sh` over the same example, grading `tools/nav-front-test.mjs` | this machine |
 | a12 | a grep over `src-tauri/src`, beside `tools/shell-render-local.sh:151` | this machine |
-| a13 | the same suite as a8 | this machine |
+| a13 | the same suite as a8, and `tools/nav-front-local.sh` over `shell/examples/outcome_json.rs` | this machine |
 | a14 | `tools/shell-render-local.sh`, `node tools/check-bundle-config.mjs`, and a read of `src-tauri/Cargo.toml` | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 

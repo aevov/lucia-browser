@@ -13,12 +13,12 @@
 //! `tools/tab-list-local.sh` greps this directory for that call so the graded text is the
 //! text the command returns.
 //!
-//! The addressing commands read four rules out of `browser_shell` and adapt them to a window:
-//! `dispatch` says which family a typed address belongs to, `document_url` and `address_of`
-//! carry a mesh address across the scheme boundary, and `serve` decides what a served document
-//! carries. Nothing below decides a family, names a forwarder state or builds a URL shape, which
-//! is what keeps `docs/navigation-plan.md` rows a8 to a13 gradable on a machine with no webkit
-//! headers.
+//! The addressing commands read five rules out of `browser_shell` and adapt them to a window:
+//! `dispatch` says which family a typed address belongs to, `Family::name` and `outcome` decide the
+//! string a command returns, `document_url` and `address_of` carry a mesh address across the scheme
+//! boundary, and `serve` decides what a served document carries. Nothing below decides a family,
+//! names a forwarder state, builds a URL shape or writes the JSON a front-end parses, which is what
+//! keeps `docs/navigation-plan.md` rows a8 to a13 gradable on a machine with no webkit headers.
 
 use browser_shell::Session;
 use nara_engine::NaraRuntime;
@@ -43,42 +43,46 @@ struct Shell {
 
 type Shared = tokio::sync::Mutex<Shell>;
 
-/// The string the front-end reads for one addressed navigation.
-///
-/// Every value is a name this binary chose: one of the three family names the addressing commands
-/// write, a label taken from the windows the binary holds, and a state `qns_client` named. No text
-/// the operator typed reaches the string, so it needs no escaping. `tools/shell-render-local.sh`
-/// counts the card payload's field names in this directory and requires none of them to appear.
-fn outcome(family: &str, label: &str, state: &str) -> String {
-    format!(r#"{{"family":"{family}","label":"{label}","state":"{state}"}}"#)
-}
-
 /// What one typed address asks the binary to do.
 ///
 /// The three variants are the three families `docs/navigation-plan.md` section 4 names, so a
-/// caller cannot hold a family and a state at once. A refusal is not an error here: the command
-/// returns it as an outcome the front-end prints, which is acceptance row a13's read. `Err` is
-/// reserved for a URL the crate produced and the platform's parser will not read.
+/// caller cannot hold a family and a state at once. `name` is the string `browser_shell` gives that
+/// family, so the vocabulary is decided in the crate and not written twice here. A refusal is not
+/// an error: the command returns it as an outcome the front-end prints, which is acceptance row
+/// a13's read. `Err` is reserved for a URL the crate produced and the platform's parser will not
+/// read.
 enum Read {
-    Mesh(tauri::Url),
-    External(tauri::Url),
-    Refused { state: &'static str },
+    Mesh {
+        name: &'static str,
+        url: tauri::Url,
+    },
+    External {
+        name: &'static str,
+        url: tauri::Url,
+    },
+    Refused {
+        name: &'static str,
+        state: &'static str,
+    },
 }
 
 /// Read one typed address the way both addressing commands read it.
 fn read(address: &str) -> Result<Read, String> {
     let resolver = browser_shell::Resolver::default();
-    match browser_shell::dispatch(&resolver, address) {
-        browser_shell::Family::Refused { state } => Ok(Read::Refused { state }),
-        browser_shell::Family::Mesh => Ok(Read::Mesh(
-            tauri::Url::parse(&browser_shell::document_url(address))
+    let family = browser_shell::dispatch(&resolver, address);
+    let name = family.name();
+    match family {
+        browser_shell::Family::Refused { state } => Ok(Read::Refused { name, state }),
+        browser_shell::Family::Mesh => Ok(Read::Mesh {
+            name,
+            url: tauri::Url::parse(&browser_shell::document_url(address))
                 .map_err(|e| format!("cannot build a document URL for {address}: {e}"))?,
-        )),
-        browser_shell::Family::External => {
-            Ok(Read::External(tauri::Url::parse(address).map_err(|e| {
-                format!("cannot read {address} as a URL: {e}")
-            })?))
-        }
+        }),
+        browser_shell::Family::External => Ok(Read::External {
+            name,
+            url: tauri::Url::parse(address)
+                .map_err(|e| format!("cannot read {address} as a URL: {e}"))?,
+        }),
     }
 }
 
@@ -236,15 +240,15 @@ async fn list_tabs(app: tauri::AppHandle) -> String {
 async fn create_tab(app: tauri::AppHandle, address: String) -> Result<String, String> {
     let label = next_label(&app);
     let (family, form) = match read(&address)? {
-        Read::Refused { state } => return Ok(outcome("refused", "", state)),
-        Read::Mesh(url) => ("mesh", tauri::WebviewUrl::CustomProtocol(url)),
-        Read::External(url) => ("external", tauri::WebviewUrl::External(url)),
+        Read::Refused { name, state } => return Ok(browser_shell::outcome(name, "", state)),
+        Read::Mesh { name, url } => (name, tauri::WebviewUrl::CustomProtocol(url)),
+        Read::External { name, url } => (name, tauri::WebviewUrl::External(url)),
     };
     tauri::webview::WebviewWindowBuilder::new(&app, label.clone(), form)
         .title(address.clone())
         .build()
         .map_err(|e| format!("cannot open {label}: {e}"))?;
-    Ok(outcome(family, &label, ""))
+    Ok(browser_shell::outcome(family, &label, ""))
 }
 
 /// Move one window the binary already holds to a typed address.
@@ -255,14 +259,14 @@ async fn create_tab(app: tauri::AppHandle, address: String) -> Result<String, St
 async fn navigate(app: tauri::AppHandle, label: String, address: String) -> Result<String, String> {
     let window = held(&app, &label)?;
     let (family, url) = match read(&address)? {
-        Read::Refused { state } => return Ok(outcome("refused", "", state)),
-        Read::Mesh(url) => ("mesh", url),
-        Read::External(url) => ("external", url),
+        Read::Refused { name, state } => return Ok(browser_shell::outcome(name, "", state)),
+        Read::Mesh { name, url } => (name, url),
+        Read::External { name, url } => (name, url),
     };
     window
         .navigate(url)
         .map_err(|e| format!("cannot move {label} to {address}: {e}"))?;
-    Ok(outcome(family, &label, ""))
+    Ok(browser_shell::outcome(family, &label, ""))
 }
 
 /// Close one window. The last one is refused rather than closed.

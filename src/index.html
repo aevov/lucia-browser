@@ -9,6 +9,26 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <nav class="browser" aria-label="Browser controls">
+      <ul id="tabs" class="tabs"></ul>
+      <form id="address" class="address">
+        <label class="field-label" for="typed">Address</label>
+        <input
+          id="typed"
+          name="typed"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="httqs://station.q/index"
+        />
+        <button type="submit">Open</button>
+        <button type="button" id="back" class="step">Back</button>
+        <button type="button" id="forward" class="step">Forward</button>
+        <button type="button" id="reload" class="step">Reload</button>
+      </form>
+      <p id="nav-status" class="report" role="status">No address has been opened yet.</p>
+    </nav>
+
     <header class="bar">
       <span class="mark" aria-hidden="true"></span>
       <h1>Lucia</h1>
@@ -39,7 +59,9 @@
       <span class="footer-rule" aria-hidden="true"></span>
       <p class="footer-text">
         Lucia draws from the Nara queue. The positions and colours here come from
-        <code>browser_shell::payload</code>; nothing in this page invents a card.
+        <code>browser_shell::payload</code>; nothing in this page invents a card. The address bar,
+        the strip and the status row read <code>list_tabs</code> and the outcome string
+        <code>browser_shell::outcome</code> builds; nothing here invents an address.
       </p>
     </footer>
 

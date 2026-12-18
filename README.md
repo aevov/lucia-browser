@@ -96,19 +96,23 @@ cells on a host running the node: the one that fails is the deployment's missing
 [PROTOCOLS.md](PROTOCOLS.md#62-checking-the-codec-and-the-querier-against-the-meshs).
 
 ### What the bundle does today
-`src-tauri/` and `src/` are in the tree. The binary is one window with two commands,
-`run_acl` and `draw_payload`; the page runs an ACL program and paints the cards the engine
-appended to its draw queue. It is built by CI, not here: acceptance row a6 of
+`src-tauri/` and `src/` are in the tree. The binary is one window with eleven commands and one
+protocol handler. `run_acl` and `draw_payload` run an ACL program and paint the cards the engine
+appended to its draw queue; `list_tabs`, `create_tab`, `close_tab`, `focus_tab`, `navigate`,
+`go_back`, `go_forward`, `reload` and `get_url` hold, move and read windows; the handler serves a
+document on Lucia's own scheme. The page holds an address bar, a tab strip and a status row beside
+that canvas. It is built by CI, not here: acceptance row a6 of
 [docs/browser-shell-plan.md](docs/browser-shell-plan.md) is graded by the `bundle` job for the
 compile and by `tools/shell-render-local.sh` for the renderer, and the deb's digest is printed
 in that job's summary.
 
-What is not implemented is the other half of the picture above. There is no tab strip, no
-address bar and no document surface, so Mode A of
-[ARCHITECTURE.md](ARCHITECTURE.md) has no code in this repository. `shell/src/resolve.rs`
-resolves a `.q` name through the local forwarder and `shell/src/cod.rs` resolves a COD share
-key to a conductor URL, and neither result reaches the webview yet. The engine crates under
-`crates/` are complete and tested.
+What is not implemented is the other half of the picture above. `shell/src/resolve.rs` resolves a
+`.q` name through the local forwarder and those bytes reach a webview, while `shell/src/cod.rs`
+resolves a COD share key to a conductor URL that no command consumes. Persistence is absent: tabs
+live for the lifetime of the process and a card layout is written nowhere. Mode A of
+[ARCHITECTURE.md](ARCHITECTURE.md) has code in this repository as of 2026-12-18, in
+`src/render/nav.js` beside `src/render/cards.js`. The engine crates under `crates/` are complete
+and tested.
 
 The release line is `0.1.x`. [docs/release-checklist.md](docs/release-checklist.md) is the
 procedure that cuts one: the ten places a version is declared, the tag, the release notes, and

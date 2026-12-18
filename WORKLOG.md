@@ -586,3 +586,91 @@ state in this increment: a tab is its own `WebviewWindow`, the grade goes into t
 document response headers, and the one way back to the front-end would be an initialization script,
 which row a12 refuses. `docs/navigation-plan.md` section 7 records that absence rather than leaving
 a reader to infer it.
+
+## 2026-12-18 — the front-end half: address bar, tab strip and status row (task #32)
+
+This commit answers the owner's report that opening Lucia showed an ACL entry and nothing else.
+`src/index.html` goes from 48 to 70 lines and gains a `nav.browser` element at :12 above the existing
+header, holding `ul#tabs` at :13, the address form with `input#typed` and four buttons, and
+`p#nav-status` at :29. `src/main.js` goes from 52 to 177 lines and binds those elements to the
+commands task #31 landed: `refreshStrip` at :66 calls `list_tabs`, `select` at :74 calls `focus_tab`,
+`close` at :81 calls `close_tab` and catches `last-window`, `open` at :96 calls `create_tab` when no
+window is selected and `navigate` otherwise, `step` at :129 calls `go_back`, `go_forward` or
+`reload`, and `showAddress` at :56 calls `get_url`. `src/styles.css` goes from 205 to 336 lines with
+the new element's rules at :132 to :263, using the five hues the page already declares. One piece of
+state lives here and nowhere else: `selected` at :38, null before a window is opened and staying null
+across a refusal, because a refusal opens no window and deselecting would lose the window the
+operator was working in.
+
+`src/render/nav.js` is new, 126 lines, and follows `src/render/cards.js`'s shape: pure functions
+reading names the crate decides, beside one function that touches a document. `readOutcome` at :38
+requires exactly the three names `FIELDS.outcome` holds and a family in `FAMILIES` at :32, and
+returns null for anything else rather than a family of `undefined`. `strip` at :65 reads the two
+names and sorts nothing, because `tab_list` already emits ascending label order and a second sort
+here would be a second mechanism for one property that could disagree with the first. `barValue` at
+:79 returns the typed address for a refusal and null for the two families that load something, which
+is acceptance row a13's second claim as a property a row can grade. `statusText` at :92 names the
+family and carries a refusal's state. `paintStrip` at :105 builds every entry through `textContent`
+or an attribute, so a title carrying markup prints as text. The file holds no origin literal: a
+custom-scheme document is `lucia://localhost/…` on Linux and `http://lucia.localhost/…` on Windows,
+so the address the binary reports through `get_url` is the only one printed.
+
+The outcome string moved into the crate rather than staying a local function. `shell/src/navigate.rs`
+goes from 369 to 479 lines, gaining `Family::name` at :51 and `outcome` at :163 plus three test rows,
+and `shell/src/lib.rs:36` exports both. The reason is that a vocabulary stated in two places drifts:
+the three family names are now produced by one call that both `Family::refusal` and `outcome` read,
+so a row can require that the string a command returns carries the state the dispatch named under the
+name the dispatch gave that family. `src-tauri/src/main.rs` then deletes its local `outcome` and
+carries the crate's name in `Read`: `read` calls `family.name()` once at :73 and both commands print
+`browser_shell::outcome` at :243, :251, :262 and :269, which is what the gate's first two cells count.
+
+The instrument is `tools/nav-front-local.sh`, new and 318 lines, over `tools/nav-front-test.mjs`, new
+and 268 lines with ten rows, and a new example `shell/examples/outcome_json.rs`, 68 lines. The
+example runs the same two calls `create_tab` and `navigate` run — `dispatch`, then `outcome` over the
+family it named — over addresses given on the command line, so the strings under test are ones Rust
+wrote rather than fixtures the gate holds. The gate copies the workspace once into a scratch
+directory, emits both strings, grades the ten rows over the unedited copy, and then applies six
+breaks, each requiring the rows named for it to report a failure and no other row to: `barValue`
+returning null for a refusal, `strip` reading `entry.name`, `statusText` dropping the state, the
+encoder renaming `family`, two families answering to one name, and `strip` reversing the order it was
+given. `tools/check-bundle-config.mjs` now reads `src/render/nav.js` for an inline style beside the
+two files it already read, with a fourteenth self-test break named for it, so the module cannot
+escape that row by being absent from its list. `package.json` gains `test:nav` and the aggregate
+`check` runs it.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #32 The front-end half | `src/index.html` 48 to 70 lines: the `nav.browser` element at :12 with `ul#tabs` at :13, the address form and `p#nav-status` at :29, and a footer sentence naming the two commands the page reads. `src/main.js` 52 to 177: `OUTSIDE` at :36, `selected` at :38, `showAddress` at :56, `refreshStrip` at :66, `select` at :74, `close` at :81, `open` at :96, `step` at :129. `src/render/nav.js` new, 126 lines, exporting `FIELDS`, `FAMILIES`, `readOutcome`, `strip`, `barValue`, `statusText` and `paintStrip`. `src/styles.css` 205 to 336: `.browser` at :132 through `.browser .report` at :256. `shell/src/navigate.rs` 369 to 479: `Family::name` at :51, `outcome` at :163, three test rows. `shell/src/lib.rs:36` exports `outcome`. `shell/examples/outcome_json.rs` new, 68 lines. `src-tauri/src/main.rs` 363 to 367: the local `outcome` deleted, `read` naming the family at :73, four `browser_shell::outcome` calls. `tools/nav-front-test.mjs` new, 268 lines, ten rows. `tools/nav-front-local.sh` new, 318 lines: two grep cells, a control and six breaks. `tools/check-bundle-config.mjs`: `src/render/nav.js` in `inlineForms` and a fourteenth self-test case. `package.json`: `test:nav`, and it in `check`. Five documents corrected for claims this commit falsified: `ARCHITECTURE.md` Mode A and two table rows, `README.md` "What the bundle does today", `SECURITY.md`'s reason for `0.x`, `docs/browser-shell-plan.md` section 7, and `docs/release-checklist.md` sections 5 and 8. `docs/navigation-plan.md` gains a status row dated 2026-12-18T20:44:37Z, the landed-as text of rows a11 and a13, section 7's instrument sentence and section 8's two table rows. | `sh tools/nav-front-local.sh` reads PASS with exit 0: two grep cells at 4 and 1 matching lines in `src-tauri/src`, control 10 rows green, six breaks each moving exactly the rows named for them. Log `$HOME/tmp/lucia-nav-front-gate.log`. `cargo test -p browser-shell --locked` reads 45 passed, 0 failed. `cargo fmt --all --check` reads exit 0 after `cargo fmt --all` added the trailing newline `shell/examples/outcome_json.rs` lacked. `cargo clippy --workspace --all-targets --locked -- -D warnings` reads exit 0. `cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets` reads exit 0 in 57.69s. `node tools/check-bundle-config.mjs` reads PASS over 12 rows and its `self-test` PASS over 14 breaks. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows, `sh tools/check-licensing.sh` PASS over 6 crates, `sh tools/check-version.sh` PASS. Browser read, the page served over HTTP on 127.0.0.1:8731: the nav computes as a grid over 41 stylesheet rules with the four buttons present; `paintStrip` over the real tabs emit (125 bytes, sha256 `adc6e723…`) produced three `li.lucia-tab` in the encoder's order alpha, main, zulu, each carrying a focus button with the title as its text and a close button with `aria-label` "Close &lt;title&gt;"; the four outcome strings (464 bytes, sha256 `9a55c2a3…`) read as mesh, external, refused, refused, with `statusText` giving "mesh", "external", "refused: proxy_scheme_unsupported" and "refused: proxy_not_absolute_form", and `barValue` giving null, null, the typed address and the typed address; a selected tab computes a `rgb(0, 204, 255)` border and glow against an unselected `rgb(38, 48, 77)`; the accessibility tree lists all six buttons by name; and the console carries no message. The screenshot read failed with `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`, so visual appearance is not confirmed from pixels. |
+
+The CI read for task #31's commit is recorded here rather than in that section, because a landing
+cannot carry its own read. `gh run view 50380471360` reads `completed` with conclusion `success` over
+headSha `f88f13802c7564e132ecc720586337f7865977ed`, 10 jobs and 0 non-success, which is the first
+green read on the eleven commands and the protocol handler.
+
+Two defects in this commit's own instrument are recorded rather than fixed silently. The control's
+first run failed on `the_strip_prints_one_entry_per_window_the_caller_asked_for` with
+`the labels printed are [alpha,main,zulu], the labels asked for are [zulu,main,alpha]`, because the
+test compared printed labels against command-line order while `tab_list` emits ascending label order.
+The correction is the sorted comparison `tools/tab-list-test.mjs:97-98` already uses, plus a tenth row
+`the_strip_prints_the_entries_in_the_order_the_list_gave`: a membership row that sorts both sides
+cannot see a reordering, so without it a `strip` that sorted or shuffled would pass every row and
+rule 2 in `src/render/nav.js`'s header would be ungraded. The sixth cell's first run then reported two
+failing rows instead of one, and the cause was the restore: `cp -a` put the original mtime back, cargo
+reads a source's mtime against the build it already has, so the previous cell's binary was reused and
+the emit graded was the previous break's. The restore now uses a plain `cp`, which stamps the file
+with now, and reads both files back against their pristine copies with `cmp`. The first version of
+this script also ended on `echo` without `exit "$fail"`, so a failing run printed FAIL and exited 0;
+`tools/tab-list-local.sh` and `tools/shell-render-local.sh` both end on `exit "$fail"` and this one
+does now.
+
+What this commit does not change. The bundle has not been built or run on this machine, and the page
+was verified by loading it over HTTP with the two emits fetched rather than inside a webview, so the
+owner's report is answered by the markup, the renderer and the bindings this commit lands and not by a
+run of the packed deb. The compile read is still the `bundle` job of `.github/workflows/ci.yml`. The
+status row reports no trust grade for a served document, which `docs/navigation-plan.md` section 7
+records, and persistence is still absent. `docs/release-checklist.md` section 8 now names navigation
+as landed and persistence as the one absent half; the tag `v0.1.0` remains the owner's to cut. Two
+locators in the task #31 section above are now a few lines off, since `src-tauri/src/main.rs` went
+from 363 to 367 lines and `shell/src/navigate.rs` from 369 to 479; that section is a dated record and
+is not rewritten. `tools/tab-list-local.sh` still has no script in `package.json`, which is pre-existing
+and not changed here.

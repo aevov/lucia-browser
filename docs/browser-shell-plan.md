@@ -284,7 +284,9 @@ of painted frames, which is why a1 and a2 grade the queue rather than a screensh
 Navigation is outside this plan too, and the distinction matters for what the front-end in
 `src/` may be said to do. That page runs an ACL program and paints the cards the engine
 drew. `shell/src/resolve.rs` turns a `.q` name into bytes and a status through the local
-forwarder, and no code passes those bytes to the webview: there is no address bar, no tab
-strip and no document surface in the bundle. `ARCHITECTURE.md` §2 describes both modes as
-the shape of the product: Mode B's spatial canvas is the half with code now, which is
-`shell/` plus `src/render/cards.js`, and Mode A's tab strip has no code in this repository.
+forwarder, and `docs/navigation-plan.md` is the plan that carries the rest. As of
+2026-12-18 the bundle has an address bar, a tab strip and a status row in `src/`, and a
+document surface that passes resolved bytes to a webview on Lucia's own scheme.
+`ARCHITECTURE.md` §2 describes both modes as the shape of the product: Mode B's spatial
+canvas is `shell/` plus `src/render/cards.js`, and Mode A's tab strip is `src/render/nav.js`
+beside it.

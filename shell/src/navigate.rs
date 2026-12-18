@@ -41,6 +41,21 @@ pub enum Family {
 }
 
 impl Family {
+    /// The name the front-end reads for this family: `mesh`, `external` or `refused`.
+    ///
+    /// The three names live here rather than beside the command that prints them because a
+    /// vocabulary stated in two places drifts, and because [`Family::refusal`] and [`outcome`] both
+    /// read it: a refusal's name and a refusal's state are produced by one call, so a row can
+    /// require that the string a command returns carries the state the dispatch named under the
+    /// name the dispatch gave that family.
+    pub fn name(self) -> &'static str {
+        match self {
+            Family::Mesh => "mesh",
+            Family::External => "external",
+            Family::Refused { .. } => "refused",
+        }
+    }
+
     /// The state a refusal carries, or `None` for the two families that load something. A caller
     /// that prints a state for a family it did not refuse would be reporting a finding for bytes it
     /// never asked for, which is the read acceptance row a3 makes impossible for a fetch and this
@@ -128,6 +143,25 @@ pub fn document_url(address: &str) -> String {
 /// that separates it from the authority. Reading the path alone would drop a query.
 pub fn address_of(path_and_query: &str) -> &str {
     path_and_query.strip_prefix('/').unwrap_or(path_and_query)
+}
+
+/// The value one addressing command returns, as JSON.
+///
+/// The shape is decided here rather than in the binary for the reason `payload` and `tab_list` are
+/// decided here: the front-end reads it and the binary writes it, and a shape stated in two places
+/// drifts between them. Three names and nothing else. `family` is one of the three the dispatch
+/// names, `label` is the window a command resolved against the windows the binary holds, and
+/// `state` is the name `qns_client` chose.
+///
+/// The premise that lets this be built by formatting rather than by escaping is narrow and is
+/// stated here rather than assumed downstream: none of the three values is text from the address
+/// field. `family` is one of three fixed names, `state` is either empty or a name the forwarder
+/// crate chose, and `label` is a key read out of `Manager::webview_windows`, which the binary
+/// fills with `tab-<n>` or with the label `src-tauri/tauri.conf.json` declares. An address typed
+/// into the field reaches none of them, which is what acceptance row a13 reads: the string carries
+/// the finding and the typed address stays in the front-end's own field.
+pub fn outcome(family: &str, label: &str, state: &str) -> String {
+    format!(r#"{{"family":"{family}","label":"{label}","state":"{state}"}}"#)
 }
 
 #[cfg(test)]
@@ -363,6 +397,82 @@ mod tests {
                     state: ProxyError::SchemeUnsupported.name()
                 },
                 "{url}"
+            );
+        }
+    }
+
+    /// The string a command returns for a refusal carries the name this module gave that family and
+    /// the state the forwarder named for the same address. Both halves are read out of `dispatch`
+    /// rather than written twice, so a row can require that they agree.
+    #[test]
+    fn the_string_a_command_returns_carries_the_name_and_the_state_the_dispatch_named() {
+        let resolver = unlistened_resolver();
+        let refused = ["station.q", "/index", &format!("https://{NAME}/")];
+        for address in refused {
+            let family = dispatch(&resolver, address);
+            let state = match family.refusal() {
+                Some(state) => state,
+                None => panic!("{address} dispatched to a family that loads something"),
+            };
+            let text = outcome(family.name(), "", state);
+            let read: serde_json::Value = serde_json::from_str(&text)
+                .unwrap_or_else(|error| panic!("{text} is not the JSON this wrote: {error}"));
+            let mut keys: Vec<&str> = match read.as_object() {
+                Some(object) => object.keys().map(String::as_str).collect(),
+                None => panic!("{text} is not one object"),
+            };
+            keys.sort();
+            assert_eq!(keys, ["family", "label", "state"], "{text}");
+            assert_eq!(read["family"], "refused", "{text}");
+            assert_eq!(read["label"], "", "{text}");
+            assert_eq!(read["state"], state, "{text}");
+        }
+    }
+
+    /// The two families that load something return no state, so a command cannot print a finding for
+    /// bytes it never asked for. `refusal` already reads `None` for both; this reads the string the
+    /// command would return for them.
+    #[test]
+    fn the_two_families_that_load_something_return_no_state() {
+        let resolver = unlistened_resolver();
+        let mut names = Vec::new();
+        for address in MESH {
+            let family = dispatch(&resolver, address);
+            names.push(family.name());
+            let text = outcome(family.name(), "tab-1", family.refusal().unwrap_or(""));
+            let read: serde_json::Value =
+                serde_json::from_str(&text).expect("the outcome is one object");
+            assert_eq!(read["family"], "mesh", "{address}");
+            assert_eq!(read["label"], "tab-1", "{address}");
+            assert_eq!(read["state"], "", "{address}");
+        }
+        let outside = dispatch(&resolver, "https://example.com/");
+        names.push(outside.name());
+        let text = outcome(outside.name(), "tab-1", outside.refusal().unwrap_or(""));
+        let read: serde_json::Value =
+            serde_json::from_str(&text).expect("the outcome is one object");
+        assert_eq!(read["family"], "external");
+        assert_eq!(read["state"], "");
+        names.sort();
+        assert_eq!(names, ["external", "mesh", "mesh", "mesh", "mesh"]);
+    }
+
+    /// Row a13's premise, read on the string rather than on the code that builds it: the address the
+    /// operator typed reaches no part of the return value. The finding travels and the address does
+    /// not, which is what lets the front-end keep the typed text in its own field across a refusal.
+    #[test]
+    fn the_typed_address_is_not_in_the_string_a_command_returns() {
+        let resolver = unlistened_resolver();
+        let mut every: Vec<String> = MESH.iter().map(|address| address.to_string()).collect();
+        every.push("https://example.com/".to_string());
+        every.push("station.q".to_string());
+        every.push(format!("https://{NAME}/"));
+        for address in &every {
+            let family = dispatch(&resolver, address);
+            let text = outcome(family.name(), "tab-1", family.refusal().unwrap_or(""));
+            assert!(
+                !text.contains(address.as_str()),
+                "the typed address reached the return value: {text} for {address}"
             );
         }
     }

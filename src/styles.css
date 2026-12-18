@@ -28,7 +28,7 @@ body {
   margin: 0;
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
   background:
     radial-gradient(120% 90% at 12% -10%, rgba(0, 204, 255, 0.14), transparent 60%),
     radial-gradient(110% 80% at 88% 0%, rgba(204, 0, 255, 0.12), transparent 55%),
@@ -124,6 +124,137 @@ body {
 
 .report[data-state="ok"] {
   color: var(--green);
+}
+
+/* The browser controls: the windows the binary holds, the address bar and the status row. The
+   strip carries the same three hues as .footer-rule and .mark, so no single hue carries the page
+   and the chrome reads as one set with the cards. */
+.browser {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(17, 21, 39, 0.92), rgba(10, 12, 20, 0.6));
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  min-height: 2rem;
+  list-style: none;
+}
+
+.lucia-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 16rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ink-raised);
+}
+
+.lucia-tab.selected {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0, 204, 255, 0.3);
+}
+
+.lucia-tab-focus {
+  max-width: 13rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lucia-tab-focus:hover {
+  color: var(--cyan);
+}
+
+.lucia-tab-close {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lucia-tab-close:hover {
+  color: var(--pink);
+  border-color: var(--pink);
+}
+
+.address {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.address input {
+  flex: 1;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--ink);
+  color: var(--text);
+  font: inherit;
+}
+
+.address input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+  border-color: var(--violet);
+}
+
+.address button[type="submit"] {
+  padding: 0.5rem 1.1rem;
+  border-radius: 6px;
+  border: 1px solid var(--violet);
+  background: rgba(204, 0, 255, 0.16);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.address button[type="submit"]:hover {
+  background: rgba(204, 0, 255, 0.28);
+}
+
+.step {
+  padding: 0.5rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--ink-raised);
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.step:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
+/* .report takes its grid-area from .bar's template, which this grid does not declare. */
+.browser .report {
+  grid-area: auto;
 }
 
 main {

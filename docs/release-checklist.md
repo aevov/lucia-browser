@@ -136,10 +136,12 @@ The notes state four things, and each one has to be true of this tree rather tha
 design documents:
 
 - what a user can do with the built deb today: open one window, run an ACL program, watch the
-  cards the engine drew appear and advance. `README.md` "What the bundle does today" is the
+  cards the engine drew appear and advance, type an address and open it in a window of its own,
+  then move between windows and close one. `README.md` "What the bundle does today" is the
   text to keep in step with.
-- what it cannot do: no address bar, no tab strip, no document surface, and neither a `.q`
-  resolution nor a COD conductor read reaches the page. `docs/browser-shell-plan.md` section 7.
+- what it cannot do: nothing of an operator's is stored, a COD conductor read reaches no page, and
+  the status row reports no trust grade for a served document. `docs/browser-shell-plan.md`
+  section 6 and `docs/navigation-plan.md` section 7.
 - what is stored: nothing remotely, and no card layout at all. `ARCHITECTURE.md` section 2.
 - how to report a problem: `SECURITY.md`.
 
@@ -204,11 +206,14 @@ same for all three: Settings, then Code security and analysis.
 ## 8. What this release line does not claim
 
 `0.1.x` says the tree does what `README.md` and `ARCHITECTURE.md` say it does, and no more. The
-number reaches `1.0.0` when the two absent halves land, and they are tracked, not implied:
+number reaches `1.0.0` when the absent halves land, and each is tracked rather than implied:
 
-- navigation: an address bar, a tab strip and a document surface, with the resolved bytes of a
-  `.q` name reaching the webview. `docs/browser-shell-plan.md` section 7 states the distinction
-  and `PROTOCOLS.md` section 3 states the URL shape a navigation increment has to satisfy.
+- navigation: landed on 2026-12-18. An address bar, a tab strip, a status row and a document
+  surface are in `src/` and `src-tauri/`, and the resolved bytes of a `.q` name reach a webview on
+  Lucia's own scheme. What that increment does not do is recorded in `docs/navigation-plan.md`
+  section 7, and the two decisions still open there — whether the browser or the forwarder owns the
+  scheme rule for a registry name typed with `https`, and whether a document's subresources are
+  rewritten into Lucia's own scheme — are not this line's to settle.
 - persistence: user data and card layouts in the operator's account. Task `#15`, with the
   contract recorded in `docs/browser-shell-plan.md` section 6 and the storage tier left open
   there.

@@ -22,10 +22,15 @@ One number names one release: every workspace member manifest, `src-tauri/Cargo.
 sh tools/check-version.sh
 ```
 
-The line is `0.x` rather than `1.x` deliberately. The bundle has no address bar, no tab
-strip and no document surface, so the part of a browser that meets untrusted content is not
-in this tree yet. `docs/browser-shell-plan.md` section 7 records that. A `1.0.0` tag would
-describe a product this repository does not build.
+The line is `0.x` rather than `1.x` deliberately. The bundle has an address bar, a tab strip and
+a document surface as of 2026-12-18, so the part of a browser that meets untrusted content is in
+this tree; it has not been run against hostile content, and no read here measures what a served
+document can reach beyond the policy `browser_shell::CSP` states. Two absences keep the number
+below `1.0.0` on their own: nothing of an operator's is stored, since tabs live for the lifetime
+of the process and a card layout is written nowhere, and there is no signing key here, so the best
+trust grade a tab can print is `digest`. `docs/browser-shell-plan.md` section 6 records the store
+as the next task and `docs/navigation-plan.md` section 7 records what the navigation increment
+does not do. A `1.0.0` tag would describe a product this repository does not build.
 
 ## How to report
 

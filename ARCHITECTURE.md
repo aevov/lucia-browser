@@ -24,13 +24,13 @@ For standard browsing, Lucia presents a familiar tabbed interface. In this mode:
 - The engine prioritizes linear document reading and standard JS execution.
 - Performance is tuned for low latency and high compatibility with Gen3 web protocols.
 
-A tab strip and an address bar are not in this repository: `src/index.html` is one canvas, and the
-commands that open, close, focus and move a window have no front-end that calls them yet. The
-document surface is, as of 2026-12-18: `src-tauri/src/main.rs` registers an asynchronous protocol
-handler on the scheme `browser_shell::SCHEME` names, and that handler calls `browser_shell::serve`,
-so the bytes `Resolver::fetch` read reach a webview on Lucia's own scheme. What still does not
-reach one is the COD resolution path in `shell/src/cod.rs`, which returns a conductor URL no
-command consumes.
+The tab strip, the address bar and the status row are in this repository as of 2026-12-18:
+`src/index.html` holds them above the canvas, `src/render/nav.js` reads the two strings the binary
+returns and `src/main.js` binds them to `list_tabs` and the nine window commands. The document
+surface is there too: `src-tauri/src/main.rs` registers an asynchronous protocol handler on the
+scheme `browser_shell::SCHEME` names, and that handler calls `browser_shell::serve`, so the bytes
+`Resolver::fetch` read reach a webview on Lucia's own scheme. What still does not reach one is the
+COD resolution path in `shell/src/cod.rs`, which returns a conductor URL no command consumes.
 
 ### 🌌 Mode B: Nara Spatial Mesh (Spatial Canvas)
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
@@ -64,8 +64,8 @@ Lucia supports the next generation of decentralized communication:
 | `crates/cod-client` | COD coordinate and registry verification | in the tree |
 | `crates/qns-client` | QNS record layout, codec, BIP-340 verification, forwarder path | in the tree |
 | `shell/` | browser shell library: the draw-queue session, the card layout, the `.q` forwarder path and the COD conductor path | in the tree |
-| `src/` | the front-end: one canvas, and the card renderer `src/render/cards.js` | in the tree |
-| `src-tauri/` | the Tauri binary: two commands over `browser-shell`, built by CI | in the tree |
+| `src/` | the front-end: the canvas and the card renderer `src/render/cards.js`, beside the address bar, tab strip and status row and the renderer `src/render/nav.js` | in the tree |
+| `src-tauri/` | the Tauri binary: eleven commands and one protocol handler over `browser-shell`, built by CI | in the tree |
 
 QuantumFS stores and retrieves chunks. Replication, erasure coding and error
 correction are not implemented there; a state exists on the storage path it was
