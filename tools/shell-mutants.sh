@@ -22,6 +22,12 @@
 # header, and that the state printed for a served document is the state `qns_client` graded those
 # bytes at rather than one the surface chose.
 #
+# Two more grade rows of `docs/cod-integration-plan.md` section 6, both on the string a bundle command
+# returns for a conductor read: a16 that the family it names is one of the three that plan lists, and
+# that the string is serialised rather than spliced, because a refusal's state carries the quote
+# characters `cod_client::Error`'s `Display` impl puts in it and a `format!`-built reply would then be
+# one the page cannot parse.
+#
 # Nothing is written into the repository. The whole workspace is copied once under a
 # scratch directory, every mutant is applied to that copy, and the copy's `shell/src`
 # is restored from a digest read of the real one before the next mutant.
@@ -395,6 +401,46 @@ else
     fail=1
 fi
 
+# a16 of `docs/cod-integration-plan.md` — the family value. The string a bundle command returns names
+# one of three families, and the front-end reads that name rather than guessing at the variant. Renaming
+# one is the edit that makes the page print a family it has no row for.
+family_from='("resolved", cip.clone(), String::new()),'
+family_to='("resolvedx", cip.clone(), String::new()),'
+if restore_pristine && apply_mutant cod.rs "$family_from" "$family_to"; then
+    if run_suite cod-outcome-family-renamed; then
+        echo "FAIL cod-outcome-family-renamed: the suite is green with a family value the plan does not name"
+        tail -6 "$scratch/cod-outcome-family-renamed.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant cod-outcome-family-renamed 1 \
+            cod::tests::the_string_a_command_returns_carries_three_fields_and_no_document_text
+    fi
+else
+    echo "FAIL cod-outcome-family-renamed: the substitution did not apply to shell/src/cod.rs"
+    fail=1
+fi
+
+# a16 of `docs/cod-integration-plan.md` — the serialiser. Building the reply with `format!` is the
+# spelling this function's own doc comment refuses: a refusal's state is what `cod_client::Error`'s
+# `Display` renders, and ten of its nineteen branches carry a literal quote character — eight of them
+# debug-formatting a value and two quoting a field name. Spliced into a quoted field those quotes end
+# the field early, so one row moves: the one that parses every variant.
+serial_from='    serde_json::json!({ "family": family, "cip": cip, "state": state }).to_string()'
+serial_to='    format!(r#"{{"family":"{family}","cip":"{cip}","state":"{state}"}}"#)'
+if restore_pristine && apply_mutant cod.rs "$serial_from" "$serial_to"; then
+    if run_suite cod-outcome-built-by-format; then
+        echo "FAIL cod-outcome-built-by-format: the suite is green with a reply spliced by format!"
+        tail -6 "$scratch/cod-outcome-built-by-format.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant cod-outcome-built-by-format 1 \
+            cod::tests::the_string_a_command_returns_carries_three_fields_and_no_document_text
+    fi
+else
+    echo "FAIL cod-outcome-built-by-format: the substitution did not apply to shell/src/cod.rs"
+    fail=1
+fi
+
 # a8 — the authority alone. `Resolver::owns` reads `Target`'s authority and never the scheme, so
 # a dispatch that asked only that question routes `https://station.q/` to the mesh family and then
 # reports no finding for it, which is the edit `docs/navigation-plan.md` section 6 names as the one
@@ -508,4 +554,9 @@ if [ "$fail" -eq 0 ]; then
 else
     echo "FAIL shell mutants"
 fi
+
+# The verdict has to reach the caller: `npm run check` chains this script, and the block above ends in
+# an `echo`, so a run that printed FAIL exited 0 and the chain went on. This line makes the same flag
+# the exit status.
+[ "$fail" -eq 0 ] || exit 1
 exit "$fail"

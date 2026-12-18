@@ -29,8 +29,8 @@ The tab strip, the address bar and the status row are in this repository as of 2
 returns and `src/main.js` binds them to `list_tabs` and the nine window commands. The document
 surface is there too: `src-tauri/src/main.rs` registers an asynchronous protocol handler on the
 scheme `browser_shell::SCHEME` names, and that handler calls `browser_shell::serve`, so the bytes
-`Resolver::fetch` read reach a webview on Lucia's own scheme. What still does not reach one is the
-COD resolution path in `shell/src/cod.rs`, which returns a conductor URL no command consumes.
+`Resolver::fetch` read reach a webview on Lucia's own scheme. The COD resolution path in
+`shell/src/cod.rs` reaches the command `resolve_conductor`, which the page does not call yet.
 
 ### 🌌 Mode B: Nara Spatial Mesh (Spatial Canvas)
 With a single click, Lucia enters the **Infinite Spatial Canvas**. Here:
@@ -65,7 +65,7 @@ Lucia supports the next generation of decentralized communication:
 | `crates/qns-client` | QNS record layout, codec, BIP-340 verification, forwarder path | in the tree |
 | `shell/` | browser shell library: the draw-queue session, the card layout, the `.q` forwarder path and the COD conductor path | in the tree |
 | `src/` | the front-end: the canvas and the card renderer `src/render/cards.js`, beside the address bar, tab strip and status row and the renderer `src/render/nav.js` | in the tree |
-| `src-tauri/` | the Tauri binary: eleven commands and one protocol handler over `browser-shell`, built by CI | in the tree |
+| `src-tauri/` | the Tauri binary: twelve commands and one protocol handler over `browser-shell`, built by CI | in the tree |
 
 QuantumFS stores and retrieves chunks. Replication, erasure coding and error
 correction are not implemented there; a state exists on the storage path it was

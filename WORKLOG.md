@@ -893,3 +893,54 @@ row in section 6 needs that gateway, so every one of them is readable on this ma
 read belongs to the `bundle` job of `.github/workflows/ci.yml`, by the owner's standing instruction
 to keep builds off this host.
 
+
+## 2026-12-18 — the bundle command, the serialiser it could not hold alone, and a gate that exited 0 on a FAIL (task #37)
+
+`docs/cod-integration-plan.md` section 5 said `shell/src/` changes nothing, on the reasoning that the
+conductor path was already exported and graded. Landing the command found the reason that sentence is
+wrong, and the reason is about the `state` field rather than about the registry document. A refusal's
+state is `cod_client::Error`'s `Display` rendering, and of the nineteen branches at
+`crates/cod-client/src/lib.rs:73-112` ten carry a literal quote character: eight debug-format a value
+and two quote a field name, so `MissingCoordinate` renders
+`registry has no non-empty "coordinate" field`. Every other command in the bundle builds its reply
+with `format!`, and splicing that text into a quoted JSON field ends the field early, so the page's
+`JSON.parse` rejects the whole reply and the refusal an operator needs to see is the one that cannot
+be printed. The reply is therefore built by `serde_json::json!` in a new `browser_shell::cod_outcome`,
+and the function lives in `shell/src/` rather than in the command because a serialiser the command held
+alone would let `shell/examples/cod_json.rs` grade a string the command does not return. The example
+and the command now call one function, so the example's output is evidence about the command's output
+and not about a similar one.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #37 The bundle command, the serialiser and the two mutants | `shell/src/cod.rs` goes from 530 to 631 lines: `cod_outcome`, and the row `cod::tests::the_string_a_command_returns_carries_three_fields_and_no_document_text`, which reads the key set of all three variants and then reads three `Error` values whose rendered text carries a quote, so the escaping claim has a control rather than only an assertion. `shell/src/lib.rs:34` exports it beside `resolve_conductor` and `CodOutcome`. `shell/examples/cod_json.rs` is new, 241 lines: it binds an ephemeral loopback port, substitutes each fixture `cip` into the registry grammar `^cip-[a-z0-9]+$`, serves one clean document and one with every `cip` in `kvDegraded`, computes each digest over the bytes it serves at run time, and prints one JSON object per case in the order the command runs the two calls. `src-tauri/src/main.rs` goes from 367 to 387 lines: line 3 reads twelve, `resolve_conductor(url, pin, key)` is appended after `get_url` at `:348` so the eleven line numbers section 1 cites are unchanged, and the handler list ends with it. `tools/shell-mutants.sh` goes from 510 to 561 lines: two mutants, `cod-outcome-family-renamed` and `cod-outcome-built-by-format`, and the exit-code repair the paragraph below records. `docs/cod-integration-plan.md` goes from 299 to 384 lines as the second amendment, in sections 1, 2, 4, 5, 6 and 8. `README.md` gains 4 lines and `ARCHITECTURE.md` changes 3 lines without moving one: both read twelve commands and name `resolve_conductor`, and `ARCHITECTURE.md:33` no longer says the path returns a URL no command consumes. `docs/navigation-plan.md:109` changes one word and no line moves. | `cargo fmt --all --check` and `cargo fmt --manifest-path src-tauri/Cargo.toml --check` both exit 0 over 0 lines. `cargo test -p browser-shell --locked` reads 46 passed, 0 failed over 2 `test result:` lines, the new row among them. `cargo run -q -p browser-shell --example cod_json --locked` reads `cod_json: 11 cases over 8 keys, payload 1637 bytes` and exits 0; the payload parses as 11 entries, every `outcome` parses, all 11 carry exactly the key set `cip,family,state`, and the families read 8 `resolved`, 1 `unhomed` and 2 `refused`. The `loopback-refused` state reads `registry URL host \"192.0.2.1\" is not loopback; refusing to fetch` with the quotes escaped, which is the reading that separates `serde_json` from `format!` on this payload rather than on a claim. `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0 over 0 lines matching `^warning` or `^error`. `cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets` exits 0 over 0 warning or error lines in 0.86s. `sh tools/shell-mutants.sh` reads PASS with the control at 46 of 46 and 14 mutants each moving exactly the rows named, exit 0, including `ok cod-outcome-family-renamed: 1 rows fail, each named` and `ok cod-outcome-built-by-format: 1 rows fail, each named`. Row a19's reads hold: `grep -rnE '[0-9a-fA-F]{64}'` over `src/`, `shell/` and `src-tauri/src/` reads 0 lines and `git ls-files` carries no path named `registry.json`, so no digest literal is committed; the example's digests are computed at run time and appear only in the log. The build ran on the root partition: the drive source read `/dev/sda1` with 234,438,656 B available and `/` read 207,768,412,160 B in the same command as the stamp 2026-12-18T22:07:43Z, so `CARGO_TARGET_DIR` and `TMPDIR` were both set to `$HOME/tmp`. Logs at `$HOME/tmp/lucia-cod-verify/rust.log` and `$HOME/tmp/lucia-cod-verify/mutants.log`. CI run 50394820813 for the parent tip `9a6ed55` reads `success` over ten jobs, including `tauri bundle (deb)` and `browser shell mutation rows`. |
+| #36 The pin-source ruling, filed late | `9a6ed55` changed one file and added no row here, so this row is the record that commit owed: the owner's ruling of 2026-12-18 that the operator types the registry digest into the window each session, written into section 3 with the two options it passed over and the third refused as circular, and `cod_url` taken out of the fields the command returns because the value is the registry document's unvalidated `codEntry` text in front of a `cip` and no caller in this tree reads it. | `git show --stat 9a6ed55` reads 1 file changed, 54 insertions and 32 deletions, all in `docs/cod-integration-plan.md`. `git show 9a6ed55:docs/cod-integration-plan.md \| wc -l` reads 299, which is the count the second amendment starts from and the count `git show HEAD:` reads for the same path. No code read was owed by that commit, since no code changed in it. |
+
+A defect in the mutation gate, found while adding to it and repaired in this commit.
+`tools/shell-mutants.sh` ended in an `echo`, so a run that printed `FAIL` exited 0, and
+`npm run check` chains the script — the chain would have gone on past a broken row. Measured both ways
+with `fail=1`: the verdict block alone prints `FAIL` and exits 0, and with `[ "$fail" -eq 0 ] || exit 1`
+at `:561` the same block exits 1. The repair is one line and it is why the PASS above can be read as a
+verdict rather than as a print.
+
+What this commit does not change, and what its own edit moved. Three reads are recorded rather than
+repaired.
+
+- `WORKLOG.md:565` cites the handler and the command names in `main` at `:334` and `:348`. `main()` is
+  at `:353` now, because the new command added 20 lines to `src-tauri/src/main.rs`. That row is a dated
+  record and stays frozen; this bullet names the move.
+- `docs/browser-shell-plan.md:46` cites `README.md:73` and `ARCHITECTURE.md:50` as recording that there
+  is no front-end in the repository. Neither citation was created by this task and both were already
+  stale: `README.md:73` reads "Results are on the Actions tab." and `ARCHITECTURE.md:50` is a blank
+  line. The sentence at `:44-46` is also false now that `src/` exists. Repairing two line numbers would
+  leave the false claim standing, and the claim belongs to the plan that owns it, so it is named here
+  and not fixed.
+- `docs/navigation-plan.md:109` said the bundle "is eleven commands". That section is explicitly about
+  the state the plan was written against, so the word changed to "stood" and no line moved: `wc -l`
+  reads 456 before and after, and the dated rows citing that file at `:15`, `:190`, `:292` and `:310`
+  still resolve.
+
+The front-end half is task #38 and is not in this commit. No file under `src/` changes, so no field
+calls `resolve_conductor` yet, rows a15 to a19 have no instrument for their front-end reads, and
+`tools/cod-front-local.sh` and `tools/cod-front-test.mjs` are still to land. The bundle command is
+reachable from the invoke list and from the example, and not from a click.

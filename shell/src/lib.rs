@@ -31,7 +31,7 @@ mod tabs;
 mod testserver;
 mod wire;
 
-pub use cod::{resolve_conductor, CodOutcome};
+pub use cod::{cod_outcome, resolve_conductor, CodOutcome};
 pub use layout::{place, LayoutError, Placement, EXTENT};
 pub use navigate::{address_of, dispatch, document_url, outcome, Family, SCHEME};
 pub use resolve::{Outcome, Resolver};

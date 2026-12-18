@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
-//! The Lucia bundle: one front-end, eleven commands and one document protocol.
+//! The Lucia bundle: one front-end, twelve commands and one document protocol.
 //!
 //! No card field is named here. `draw_payload` returns the string `browser_shell::payload`
 //! produced, which is the same function `shell/examples/draw_json.rs` runs and the same
@@ -331,6 +331,25 @@ async fn get_url(app: tauri::AppHandle, label: String) -> Result<String, String>
         .map_err(|e| format!("cannot read the address of {label}: {e}"))
 }
 
+/// The conductor one share key resolves to, under a digest the caller carries.
+///
+/// This is the one command that reads no window and holds no session state, so it takes no
+/// `AppHandle` and no `tauri::State`: all three arguments arrive from the page, and the digest is
+/// one the operator typed into the window rather than a figure recorded in this repository.
+/// `docs/cod-integration-plan.md` section 3 records the ruling.
+///
+/// Two calls, in the order `shell/examples/cod_json.rs` runs them, so the string that example prints
+/// is the string this command returns and not a similar one. The pin reaches
+/// `browser_shell::resolve_conductor` and nothing else: `fetch_registry` accepts no pin of its own,
+/// so a route that dropped it would compare a substituted row set against nothing. The read is
+/// bounded by the five-second timeouts in `crates/cod-client/src/gateway.rs:17`, which is what makes
+/// blocking inside an async command acceptable here.
+#[tauri::command]
+async fn resolve_conductor(url: String, pin: String, key: String) -> Result<String, String> {
+    let outcome = browser_shell::resolve_conductor(&url, &pin, &key);
+    Ok(browser_shell::cod_outcome(&outcome))
+}
+
 fn main() {
     tauri::Builder::default()
         // Chained before `.run`, which is what creates the first window, so a document the bundle
@@ -360,7 +379,8 @@ fn main() {
             go_back,
             go_forward,
             reload,
-            get_url
+            get_url,
+            resolve_conductor
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Lucia browser");

@@ -106,7 +106,7 @@ page this commit lands, not by a run of the packed deb.
 
 ## 1. What the tree has today
 
-The bundle was one window, one page and two commands when this plan was written; it is eleven
+The bundle was one window, one page and two commands when this plan was written; it stood at eleven
 commands and one protocol handler as of the status paragraph below. What follows describes the
 state the plan was written against, and each command's contract is in section 5.
 

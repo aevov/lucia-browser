@@ -1,28 +1,41 @@
 # COD integration plan: the conductor path the browser cannot reach
 
-Written 2026-12-18T21:32:06Z for task #35, and amended the same evening to record the owner's ruling.
-`shell/src/cod.rs` resolves a share key to the conductor the coordinate names for it, and no window in
-the running browser can call it. This plan closes that gap: one command in the bundle, three fields in
-the front-end, and five acceptance rows, a15 to a19. The one decision this plan left to the owner is
-made: the registry digest is typed into the window by the operator, and section 3 records the ruling
-with the two options it passed over.
+Written 2026-12-18T21:32:06Z for task #35, and amended twice the same evening: once to record the
+owner's ruling on the digest, and once to record what landing the command found in the code it reads.
+`shell/src/cod.rs` resolves a share key to the conductor the coordinate names for it, and at `da9fc9f`
+no window in the running browser could call it. This plan closes that gap: one command in the bundle,
+three input fields and one output row in the front-end, and five acceptance rows, a15 to a19. The one
+decision this plan left to the owner is made: the registry digest is typed into the window by the
+operator, and section 3 records the ruling with the two options it passed over. The second amendment
+is in sections 1, 2, 4, 5, 6 and 8. Reading
+`cod_client::Error`'s `Display` impl at `crates/cod-client/src/lib.rs:73-112` settled how the reply is
+built: of its nineteen branches, ten render text carrying a literal quote character, so the reply is
+serialised and not spliced with `format!`, which would end the `state` field early and hand the page a
+string its `JSON.parse` rejects. And `shell/src/` gains one function rather than changing nothing,
+because a serialiser the bundle command held alone would let the example grade a string the command
+does not return.
 
 ## 1. What the tree has today
 
-The conductor path is complete, exported and graded. `shell/src/cod.rs` is 530 lines and exports one
-function through `shell/src/lib.rs:34`:
+The conductor path is complete, exported and graded. `shell/src/cod.rs` is 631 lines and exports two
+functions through `shell/src/lib.rs:34`:
 
 ```rust
 pub fn resolve_conductor(url: &str, pin: &str, key: &str) -> CodOutcome
+pub fn cod_outcome(outcome: &CodOutcome) -> String
 ```
 
 `CodOutcome` at `shell/src/cod.rs:27` has three variants. `Resolved` carries a `cip` and an optional
 `cod_url`; `Unhomed` says every row the coordinate could use is degraded, and is its own variant
 rather than an empty `Resolved` so a caller cannot read it as a conductor; `Refused` carries the
-`cod_client::Error` that says why the read did not happen. Six rows of the shell suite grade these,
-reading their inputs from `crates/cod-client/testdata/coordinate-vectors.json` at test time rather
-than copying them in, and `tools/shell-mutants.sh` breaks each of the two rules the module adds once:
-answering with the first row of the document, and reading the registry with the pin dropped.
+`cod_client::Error` that says why the read did not happen. Seven rows of the shell suite grade these,
+six of them reading their inputs from `crates/cod-client/testdata/coordinate-vectors.json` at test time
+rather than copying them in; the seventh builds its outcomes and its errors by hand, because a
+serialiser has no document to read. And `tools/shell-mutants.sh` breaks each of the four rules this
+module adds once: answering with the first row of the document, reading the registry with the pin
+dropped, and — the two the second amendment adds with the two functions above — naming the resolved
+family something other than `resolved`, and building the returned string with `format!` where
+`serde_json` is what escapes the quote characters.
 
 The reader is `crates/cod-client/src/gateway.rs:26`, `fetch_registry(url, expected_digest_hex)`. It
 refuses a scheme that is not `http` at `:65`, a host that is not loopback at `:86-87` with
@@ -30,17 +43,25 @@ refuses a scheme that is not `http` at `:65`, a host that is not loopback at `:8
 over the address a DNS name resolved to, so a name that points off the machine is refused after the
 lookup and before the request. Nothing in this path dials a host that is not this one.
 
-The bundle uses none of it. `src-tauri/src/main.rs` exposes eleven commands — `run_acl` at `:202`,
-`draw_payload` at `:209`, `list_tabs` at `:222`, `create_tab` at `:240`, `navigate` at `:259`,
-`close_tab` at `:274`, `focus_tab` at `:286`, `go_back` at `:299`, `go_forward` at `:307`, `reload`
-at `:315` and `get_url` at `:327`. The word-boundary read is the evidence: `grep -rnw cod
-src-tauri/src/` returns 0 lines and `grep -rnw cod src/` returns 0 lines. The substring reads are
-not evidence and are recorded so the next reader does not take them for any: `grep -rn cod
-src-tauri/src/main.rs` returns one line, the word "accepted" inside an `expect` at `:150`, and
-`grep -rn cod src/` returns six, every one inside a longer word — "code" and "encoder" across
-`src/index.html`, `src/render/nav.js` and `src/styles.css`. So the conductor path is reachable from
-`cargo test -p browser-shell --locked` and from no window an operator can open. That is the gap, and
-it is the integration the owner described as already in place.
+The bundle reached none of it before this increment. At `da9fc9f`, the commit that carried this plan,
+`src-tauri/src/main.rs` exposed eleven commands — `run_acl` at `:202`, `draw_payload` at `:209`,
+`list_tabs` at `:222`, `create_tab` at `:240`, `navigate` at `:259`, `close_tab` at `:274`,
+`focus_tab` at `:286`, `go_back` at `:299`, `go_forward` at `:307`, `reload` at `:315` and `get_url`
+at `:327` — and `grep -rnw cod src-tauri/src/` returned 0 lines.
+
+Landing the twelfth moved both reads, so both are recorded as they stand now. The file exposes twelve
+commands, and the eleven line numbers above are unchanged because `resolve_conductor` was appended
+after `get_url` at `:348` rather than inserted among them. `grep -rnw cod src-tauri/src/` returns 2
+lines, `:339` and `:345`, and neither is a call: both are path references inside the new command's doc
+comment, to this plan and to `crates/cod-client/src/gateway.rs:17`, and `cod_outcome` and
+`resolve_conductor` carry `cod` only inside a longer word. `grep -rn cod src-tauri/src/main.rs`
+returns 5 lines — `:150`, the word "accepted" inside an `expect`, then `:339`, `:341`, `:345` and
+`:350`, the last of them `Ok(browser_shell::cod_outcome(&outcome))`. On the front-end side nothing
+moved: `grep -rnw cod src/` still returns 0 lines and `grep -rn cod src/` still returns six, every one
+inside a longer word — "code" and "encoder" across `src/index.html`, `src/render/nav.js` and
+`src/styles.css`. So the bundle half of the conductor path is reachable from a window an operator can
+open and the front-end half is not, which is task #38. That is the gap this increment closes, and it
+is the integration the owner described as already in place.
 
 On this host the registry exists. The operator's checkout carries a canonical registry and a sync
 tool that derives one registry per consumer from it and writes the derived files under a sites root
@@ -57,7 +78,7 @@ assume a gateway and does not start one; section 7 records what a live read need
 
 The fixture the shell suite reads carries no production conductor identity. Its own header says the
 qpids, cips and keys are made up to exercise weight slots, multibyte UTF-8, embedded NUL framing and
-the degraded-set keying, and `shell/src/cod.rs:74-78` repeats that the file states it. The example
+the degraded-set keying, and `shell/src/cod.rs:98-102` repeats that the file states it. The example
 section 5 names therefore builds its registry from that file and needs no operator data.
 
 ## 2. The API this increment is built against
@@ -66,7 +87,7 @@ Three arguments, and the shape of each is forced by the code above rather than c
 
 `url` is the gateway's address. It must be `http://` on a loopback host (`gateway.rs:65`, `:86-87`),
 so it is a local address and it is not stable across a restart: an ephemeral port is what the shell
-suite's own listener binds (`shell/src/cod.rs:284`) and nothing guarantees a served registry keeps
+suite's own listener binds (`shell/src/cod.rs:308`) and nothing guarantees a served registry keeps
 one. The command takes it as an argument for the same reason `create_tab` takes an address: the tree
 does not invent it.
 
@@ -82,11 +103,11 @@ decision is about who holds it.
 address the navigation increment's address bar takes.
 
 The outcome is a three-variant enum, and the front-end needs a string rather than an enum. The
-navigation increment already solved this: `create_tab` and `navigate` return the string
+navigation increment solved the same problem once: `create_tab` and `navigate` return the string
 `browser_shell::outcome` produced, and `src/render/nav.js`'s `barValue` reads it. The command this
-plan adds returns a JSON string in the same `family` shape, so the front-end parses one field it
-already knows how to parse rather than a Rust `Debug` rendering that would change if the enum were
-reordered.
+plan adds returns a JSON string in the same `family` shape, so the page parses named fields rather
+than a Rust `Debug` rendering that would change if the enum were reordered. It does not parse it with
+`readOutcome`, which section 4 shows refuses this reply's key set and family list.
 
 ## 3. The three decisions the API forces
 
@@ -142,19 +163,46 @@ page's `JSON.parse` rejects. No caller in this tree reads the value, so the comm
 than through the page. Row a17 grades the weaker claim this supports: `src/` names no `cod_url`, and
 the command never puts one in the string it returns.
 
+The stronger reason is about the `state` field and not about the registry document, and the first
+draft of this section stopped short of it. A refusal's state is `cod_client::Error`'s `Display`
+rendering, and of the nineteen branches at `crates/cod-client/src/lib.rs:73-112` ten carry a literal
+quote character: two from an escaped quote around a field name, so `MissingCoordinate` renders
+`registry has no non-empty "coordinate" field`, and eight from a debug-formatted value, so
+`NotLoopback` renders `registry URL host "192.0.2.1" is not loopback; refusing to fetch`. Spliced into
+a quoted JSON field by `format!`, either kind ends the field early and the whole reply fails to parse,
+which is a refusal the page cannot report. The reply is therefore built by `serde_json::json!` in
+`browser_shell::cod_outcome`, which escapes what it is given, and the mutant
+`cod-outcome-built-by-format` in `tools/shell-mutants.sh` makes that edit on purpose and grades the
+row that refuses it.
+
 `cip` is a conductor identifier, and its grammar is `cip-[a-z0-9]+` (PROTOCOLS.md section 5.4). It is
 not a hostname and not an address. The repository already carries `cip` values of this shape in
 `crates/cod-client/testdata/coordinate-vectors.json`, whose header states they are made up, so a
 `cip` on a status row is the same class of value the tree already publishes. The page prints it.
 
-The family is printed as it is everywhere else in this front-end: `ok` or `refused`, read by
-`src/main.js`'s `say` and coloured by `src/styles.css`. A refusal prints the state
-`cod_client::Error` renders through its `Display` impl at `crates/cod-client/src/lib.rs:73`. The first
-draft of this paragraph claimed that no refusal state carries a hostname and then named `NotLoopback`
-as carrying one, which contradicted itself. The enumeration at `:32-71` is the read, and two variants
-need accounting for. `NotLoopback(String)` at `:66` carries the gateway address that was refused,
-which is the operator's own typed input echoed back and not a registry value, so printing it
-discloses nothing the operator did not type. `DigestMismatch { expected, found }` at `:62` carries two
+The family names are `resolved`, `unhomed` and `refused`, and they are not the navigation families.
+`src/render/nav.js:32` freezes `FAMILIES` as `mesh`, `external` and `refused`, and `readOutcome` at
+`:38-59` refuses any text whose key set is not `FIELDS.outcome` — `family`, `label`, `state` at `:28` —
+or whose family is not in that list. The conductor reply carries `cip` and no `label`, and two of its
+three families are absent from the list, so `readOutcome` returns `null` for it. The front-end gains
+its own reader rather than reusing that one, which is the function section 5 places in `src/render/`;
+the single shared word, `refused`, is a spelling overlap and not a shared value.
+
+`ok` and `refused` are the status row's state and not a family, which the first draft of this
+paragraph took for one. `src/main.js:122` derives the state from the family with
+`read.family === "refused" ? "refused" : "ok"`, `src/styles.css:121` colours on the `data-state`
+attribute, and the text beside it comes from `src/render/nav.js:97`'s `statusText`, which prints
+`refused: ${read.state}` for a refusal and the family name otherwise. This row prints the family and
+the `cip` and colours itself on the same attribute, and it does not go through `statusText`, which
+reads a shape this reply is not.
+
+A refusal prints the state `cod_client::Error` renders through its `Display` impl at
+`crates/cod-client/src/lib.rs:73`. The first draft also claimed that no refusal state carries a
+hostname and then named `NotLoopback` as carrying one, which contradicted itself. The enumeration at
+`:32-71` is the read, and two variants need accounting for. `NotLoopback(String)` at `:66` carries the
+gateway address that was refused, which is the operator's own typed input echoed back and not a
+registry value, so printing it discloses nothing the operator did not type.
+`DigestMismatch { expected, found }` at `:62` carries two
 64-character hex digests: the pin the window held and the digest of the bytes the gateway served.
 Printing both is what a refusal needs as its evidence, and row a18 grades the source text rather than
 the DOM, so a digest appearing at runtime is not the edit that row refuses. Row a17 reads both halves.
@@ -162,12 +210,16 @@ the DOM, so a digest appearing at runtime is not the edit that row refuses. Row 
 ## 5. What changes in each directory
 
 `src-tauri/src/main.rs` gains one command, `resolve_conductor(url, pin, key) -> Result<String,
-String>`, which calls `browser_shell::resolve_conductor` and serialises the three outcomes into the
-JSON shape a16 names: `family` naming one of `resolved`, `unhomed` and `refused`, `cip` carrying the
-conductor identifier when one was named and empty otherwise, and `state` carrying what
+String>`, at `:348`, appended after `get_url` so the eleven line numbers section 1 cites are unchanged.
+It calls `browser_shell::resolve_conductor` and returns `browser_shell::cod_outcome` of the result,
+which is the JSON shape a16 names: `family` naming one of `resolved`, `unhomed` and `refused`, `cip`
+carrying the conductor identifier when one was named and empty otherwise, and `state` carrying what
 `cod_client::Error` rendered when the read was refused and empty otherwise. `cod_url` is not a field,
-for the reason section 4 gives. No existing command changes, and the `tauri::State` the shell holds is
-not involved: this command reads no window and holds no session state, so it takes no `AppHandle`.
+for the reason section 4 gives. The command holds no serialiser of its own, for the reason the
+`shell/src/` paragraph below gives. No existing command changes, and the `tauri::State` the shell holds
+is not involved: this command reads no window and holds no session state, so it takes no `AppHandle`
+and no `tauri::State`, and its one blocking read is bounded by the five-second timeouts at
+`crates/cod-client/src/gateway.rs:17`.
 
 `src-tauri/Cargo.toml` changes nothing. `browser-shell` is already a dependency and
 `resolve_conductor` is already exported from it.
@@ -181,23 +233,39 @@ address is refused with "Type an address first." rather than dispatched.
 command, and writes the family and the `cip` to the output row. It does not read `cod_url`, and it
 does not hold either input across a call beyond what the fields hold.
 
-`src/render/` gains one small function that turns the JSON into the two strings the page prints, in
-the same position `src/render/nav.js`'s `barValue` and `statusText` hold for the navigation rows. It
-is pure, so the Node test in section 8 grades it without a bundle.
+`src/render/` gains one small function that turns the JSON into the strings the page prints, in the
+same position `src/render/nav.js`'s `barValue` and `statusText` hold for the navigation rows. It is
+its own reader and not a call to `readOutcome`, for the reason section 4 gives: that function refuses
+a key set it does not know and a family it does not list. It is pure, so the Node test in section 8
+grades it without a bundle.
 
-`shell/src/` changes nothing. The path is exported and graded already; a change here would need new
-rows in the shell suite and new mutants in `tools/shell-mutants.sh`, and this increment adds none.
+`shell/src/` gains one function and one test row, which is the second amendment's correction. The
+first draft of this section said the directory changed nothing, on the reasoning that the path was
+already exported and graded. Landing the command found a reason it could not be left that way:
+`browser_shell::cod_outcome` builds the reply with `serde_json`, and a serialiser the bundle command
+held alone would let `shell/examples/cod_json.rs` grade a string the command does not return. The
+function is exported beside `browser_shell::outcome` at `shell/src/lib.rs:34`, and both the command
+and the example call it, so the example's output is evidence about the command's output rather than
+about a similar one. The row that grades it is
+`cod::tests::the_string_a_command_returns_carries_three_fields_and_no_document_text`, which reads the
+key set of all three variants and then reads three `Error` values whose rendered text carries a quote,
+so the escaping claim has a control and not only an assertion.
 
-`shell/examples/cod_json.rs` is new. It binds an ephemeral loopback port as `shell/src/cod.rs`'s own
-listener does, serves a registry built from `crates/cod-client/testdata/coordinate-vectors.json`
+`shell/examples/cod_json.rs` is new, 241 lines. It binds an ephemeral loopback port as `shell/src/cod.rs`'s
+own listener does, serves a registry built from `crates/cod-client/testdata/coordinate-vectors.json`
 under that file's digest, and prints the JSON the command would return for keys the file carries. It
-needs no operator registry, no gateway the operator starts and no webkit headers, so it runs on this
-machine in the position `shell/examples/outcome_json.rs` holds for row a13.
+mirrors that module's `#[cfg(test)]` builders rather than calling them, because an example cannot read
+a test module, and it substitutes each file `cip` into the registry grammar `^cip-[a-z0-9]+$` so the
+document parses. Every digest is computed over the bytes served at run time, so no digest literal is
+committed and row a19's read stays at 0. It runs the same two calls the command runs, in the same
+order. It needs no operator registry, no gateway the operator starts and no webkit headers, so it runs
+on this machine in the position `shell/examples/outcome_json.rs` holds for row a13.
 
 `tools/cod-front-local.sh` and `tools/cod-front-test.mjs` are new, following `nav-front-local.sh` and
 `nav-front-test.mjs`: the shell script compiles the example and feeds it the test's keys, and the
 Node script grades the JSON. The gate's mutation rows break the front-end renderer rather than the
-Rust path, because the Rust path is already broken by the two mutants in `tools/shell-mutants.sh`.
+Rust path, because the Rust path is already broken by the four mutants in `tools/shell-mutants.sh`,
+two of them new with `cod_outcome`.
 
 `tools/check-no-operator-name.sh` is unchanged and must still read 4 rows over the new text; a19 is
 its neighbour, not a replacement.
@@ -213,24 +281,35 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   `browser_shell::resolve_conductor`. Fails when the pin argument is removed from the signature or
   when the body calls `fetch_registry(url, None)`, because that is the edit PROTOCOLS.md section 5.6
   rule 1 refuses: `fetch_registry` accepts no pin of its own, so a call that passes `None` accepts a
-  substituted row set before a single row is read. Graded by a read over `src-tauri/src` requiring
-  the call site to pass a pin expression, with a control that plants the `None` edit in a scratch
-  copy; the compile half is the `bundle` job of `.github/workflows/ci.yml`, since `src-tauri` is its
-  own workspace (`src-tauri/Cargo.toml:1`) and root `cargo test --workspace` never resolves it.
+  substituted row set before a single row is read. Graded by a read over `src-tauri/src` requiring the
+  call site to pass a pin expression — an argument the signature carries, and neither the literal `""`
+  nor `None` — with one control per edit planted in a scratch copy. The first hop is already graded:
+  `shell/src/cod.rs:50` passes `Some(pin)` and the mutant `pin-ignored` refuses its removal. This row
+  grades the second hop, from the page's arguments to that call. The compile half is the `bundle` job
+  of `.github/workflows/ci.yml`, since `src-tauri` is its own workspace (`src-tauri/Cargo.toml:1`)
+  and root `cargo test --workspace` never resolves it.
 - a16 — the outcome the command returns is one the front-end parses rather than one it guesses at.
-  The JSON carries a `family` field naming one of three values, and a resolved entry carries a `cip`.
-  Fails when the command returns `CodOutcome`'s Rust `Debug` output, because that string is a field
-  name the front-end does not read and reordering the enum would change what the page prints with no
-  row noticing. Graded by a Node test over `shell/examples/cod_json.rs`, mirroring
-  `tools/nav-front-test.mjs`, with one row per variant and a row reading the field set of each.
+  The JSON carries a `family` field naming one of `resolved`, `unhomed` and `refused`, a `cip` field
+  and a `state` field, and nothing else. Fails when the command returns `CodOutcome`'s Rust `Debug`
+  output, because that string is a field name the front-end does not read and reordering the enum
+  would change what the page prints with no row noticing. It also fails when the command builds its
+  own string with `format!` rather than calling `browser_shell::cod_outcome`, because the example
+  would then grade a string the command does not return, which is the defect section 5's second
+  amendment removes. Graded by a Node test over `shell/examples/cod_json.rs`, mirroring
+  `tools/nav-front-test.mjs`, with one row per variant and a row reading the field set of each, plus a
+  read over `src-tauri/src` requiring the command's body to call `browser_shell::cod_outcome` with a
+  control planting a `format!`-built string in its place. On the Rust side the same two edits are
+  graded by the mutants `cod-outcome-family-renamed` and `cod-outcome-built-by-format` in
+  `tools/shell-mutants.sh`, each of which must fail exactly one row,
+  `cod::tests::the_string_a_command_returns_carries_three_fields_and_no_document_text`.
 - a17 — neither half carries a mesh address. `src/` reads no `cod_url`, and the string
-  `src-tauri/src/main.rs` builds for this command has no `cod_url` field. Fails when either half
-  changes: the front-end rendering a URL, or the command serialising one. The reason is two-fold and
-  section 4 gives both — the value is a mesh URL, which PROTOCOLS.md section 5.4 keeps out of this
-  repository, and it is unvalidated text from the registry document, which a `format!`-built JSON
-  string would carry into a quoted field. Graded by two reads, one over `src/` and one over
-  `src-tauri/src/`, each requiring 0 matching lines and each with a control that plants the edit in a
-  scratch copy.
+  `browser_shell::cod_outcome` builds has no `cod_url` field and the command's body names none.
+  Fails when either half changes: the front-end rendering a URL, or the serialiser adding one. The
+  reason is two-fold and section 4 gives both — the value is a mesh URL, which PROTOCOLS.md section
+  5.4 keeps out of this repository, and it is unvalidated text from the registry document, which a
+  `format!`-built JSON string would carry into a quoted field. Graded by two reads, one over `src/`
+  and one over `src-tauri/src/` and `shell/src/cod.rs`, each requiring 0 matching lines and each with
+  a control that plants the edit in a scratch copy.
 - a18 — the page holds no gateway address and no pin. `src/` names no `http://127.0.0.1` literal, no
   hostname and no 64-character hex string. Fails when either input is hard-coded, because a
   hard-coded pin is a claim about bytes nobody re-verified and a hard-coded gateway puts the
@@ -284,13 +363,19 @@ a10 landed is what makes that absence visible rather than silent.
 
 | Row | Instrument | Runs where |
 | --- | --- | --- |
-| a15 | a read over `src-tauri/src` requiring the call site to pass a pin, with a control planting `None` | this machine |
-| a16 | `tools/cod-front-local.sh` over `shell/examples/cod_json.rs`, grading `tools/cod-front-test.mjs`, run by `npm run test:codfront` | this machine |
-| a17 | two reads, one over `src/` and one over `src-tauri/src/`, each requiring 0 matching lines with a control planting the edit | this machine |
+| a15 | a read over `src-tauri/src` requiring the call site to pass a pin expression, with one control per edit planted | this machine |
+| a16 | `tools/cod-front-local.sh` over `shell/examples/cod_json.rs`, grading `tools/cod-front-test.mjs`, plus a read over `src-tauri/src` | this machine |
+| a17 | two reads, one over `src/` and one over `src-tauri/src/` and `shell/src/cod.rs`, each requiring 0 matching lines with a control | this machine |
 | a18 | a read over `src/` with one control per half | this machine |
 | a19 | a read over the tracked paths with a control planting one file | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
-| the Rust path's own rows | `cargo test -p browser-shell --locked` and the two mutants in `tools/shell-mutants.sh`, both already in the tree | this machine |
+| the Rust path's own rows | `cargo test -p browser-shell --locked` and the four mutants in `tools/shell-mutants.sh` | this machine |
+
+The a16 read requires the command's body to call `browser_shell::cod_outcome`, and `npm run
+test:codfront` is the chain that runs the example and the Node test. The four mutants are
+`home-is-the-first-row`, `pin-ignored`, `cod-outcome-family-renamed` and `cod-outcome-built-by-format`,
+and the last two are new with the second amendment. The shell suite reads 46 rows, seven of them over
+`shell/src/cod.rs`.
 
 Rows a15, a17, a18 and a19 are reads over text and can share one gate script; the navigation
 increment's `tools/document-webview-local.sh` is the pattern, one `PATTERN`-style discipline per row

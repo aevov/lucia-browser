@@ -63,6 +63,30 @@ fn home(reg: &Registry, key: &str) -> CodOutcome {
     }
 }
 
+/// The string a bundle command returns for an outcome: three fields, and nothing the
+/// registry document held.
+///
+/// `serde_json` builds it and `format!` could not. A refusal's state is what [`Error`]'s
+/// `Display` impl renders, and ten of its nineteen branches carry a literal quote character: two
+/// from an escaped `\"` around a field name, so `MissingCoordinate` renders
+/// `registry has no non-empty "coordinate" field`, and eight from a `{:?}` value. Spliced
+/// into a quoted JSON field by `format!`, those quotes end the string early and the page's
+/// `JSON.parse` rejects the whole reply. Serialising escapes them, which is why this function
+/// exists beside [`crate::outcome`] rather than under it: that one takes strings the dispatch
+/// already grammar-checked, and this one takes a finding a document or an operator can write.
+///
+/// `cod_url` is not a field, for the reason `docs/cod-integration-plan.md` section 4 gives:
+/// the value is the document's unvalidated `codEntry` text in front of a `cip`, and no caller
+/// in this tree reads it.
+pub fn cod_outcome(outcome: &CodOutcome) -> String {
+    let (family, cip, state) = match outcome {
+        CodOutcome::Resolved { cip, .. } => ("resolved", cip.clone(), String::new()),
+        CodOutcome::Unhomed => ("unhomed", String::new(), String::new()),
+        CodOutcome::Refused(e) => ("refused", String::new(), e.to_string()),
+    };
+    serde_json::json!({ "family": family, "cip": cip, "state": state }).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,5 +550,82 @@ mod tests {
             Registry::from_json(&substituted).is_ok(),
             "the same rows with cips the grammar accepts parse"
         );
+    }
+
+    /// a16 — the string a bundle command returns. Three fields and three family values, over
+    /// every variant, and a refusal whose state carries the characters [`Error`]'s `Display`
+    /// impl puts in it. That last half is the reason the function serialises rather than
+    /// formats: a state containing a quote spliced into a quoted JSON field ends the field
+    /// early, so the assertion below is the read that refuses the `format!` spelling. The
+    /// control on the field set is each variant's sorted key list, which a fourth field can
+    /// only enter through an edit to this function.
+    #[test]
+    fn the_string_a_command_returns_carries_three_fields_and_no_document_text() {
+        let cases = [
+            (
+                CodOutcome::Resolved {
+                    cip: "cip-abc".to_string(),
+                    cod_url: Some("https://kv.example/api/cod/cip-abc".to_string()),
+                },
+                "resolved",
+                "cip-abc",
+                "",
+            ),
+            (CodOutcome::Unhomed, "unhomed", "", ""),
+            (
+                CodOutcome::Refused(Error::MissingCoordinate),
+                "refused",
+                "",
+                "registry has no non-empty \"coordinate\" field",
+            ),
+        ];
+        for (outcome, family, cip, state) in cases {
+            let text = cod_outcome(&outcome);
+            let parsed: serde_json::Value =
+                serde_json::from_str(&text).expect("every variant serialises as one JSON object");
+            let mut keys: Vec<&str> = parsed
+                .as_object()
+                .expect("the string is an object")
+                .keys()
+                .map(String::as_str)
+                .collect();
+            keys.sort_unstable();
+            assert_eq!(
+                keys,
+                ["cip", "family", "state"],
+                "the field set moved: {text}"
+            );
+            assert_eq!(
+                parsed["family"], family,
+                "the family is not the value a16 names"
+            );
+            assert_eq!(parsed["cip"], cip);
+            assert_eq!(parsed["state"], state);
+            assert!(
+                parsed.get("cod_url").is_none(),
+                "the string carries a mesh address: {text}"
+            );
+        }
+
+        for state in [
+            Error::BadCip("ci\"p".to_string()),
+            Error::NotLoopback("192.0.2.1".to_string()),
+            Error::UnsupportedCoordinate {
+                found: "some-other-coordinate".to_string(),
+            },
+        ] {
+            let rendered = state.to_string();
+            assert!(
+                rendered.contains('"'),
+                "the control needs a state carrying a quote, or the loop proves nothing: {rendered}"
+            );
+            let text = cod_outcome(&CodOutcome::Refused(state));
+            let parsed: serde_json::Value =
+                serde_json::from_str(&text).expect("a refusal whose state carries a quote parses");
+            assert_eq!(
+                parsed["state"], rendered,
+                "the state is what the crate rendered"
+            );
+        }
     }
 }
