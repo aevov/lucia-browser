@@ -57,17 +57,36 @@ first reply is what we ask.
 
 ## What the shipped code actually does
 
-The bundle is one window that runs one page. `src-tauri/src/main.rs` registers two commands
-and nothing else:
+The bundle is one window that runs one page. `src-tauri/src/main.rs` registers twelve commands and
+one protocol handler:
 
 | Command | What it does |
 | --- | --- |
 | `run_acl` | runs an ACL program against the engine and returns a card count |
-| `draw_payload` | returns the next draw batch as JSON, or the cards already placed |
+| `draw_payload` | returns the payload this window has not read from its queue yet, as JSON |
+| `list_tabs` | returns every window the binary holds, as the labels and titles the strip reads |
+| `create_tab` | opens one typed address in a window the binary does not hold yet |
+| `navigate` | moves one window the binary already holds to a typed address |
+| `close_tab` | closes one window; the last one is refused rather than closed |
+| `focus_tab` | gives one window the input focus |
+| `go_back`, `go_forward` | step one window through its own history, by `eval` |
+| `reload` | reloads one window's current document |
+| `get_url` | reads the address one window is showing |
+| `resolve_conductor` | resolves one share key to a conductor under a digest the caller carries |
 
-The page in `src/` renders those cards on a canvas. No bytes the browser resolves reach the
-webview: `shell/src/resolve.rs` and `shell/src/cod.rs` return results to their caller and no
-call site passes them to the page. See `docs/browser-shell-plan.md` section 7.
+The protocol handler serves a document Lucia produced on `lucia://localhost/<address>`, and the
+page in `src/` holds an address bar, a tab strip, a status row and a conductor row beside the
+canvas that paints the engine's cards.
+
+Resolved bytes reach the webview, and that is the part of the surface a report about is useful.
+`create_tab` and `navigate` sort a typed address into three families. A registry name the forwarder
+accepts is fetched through `shell/src/resolve.rs` and answered on Lucia's own scheme; an `http` or
+`https` address over an authority that is not a registry name is loaded by the webview directly and
+is not served on that scheme; anything else, including a registry name typed with `https`, comes
+back as the state the forwarder uses for the same finding rather than as a blank document.
+`resolve_conductor` returns the conductor a share key resolves to as three fields and
+`src/render/cod.js` prints them. See `docs/browser-shell-plan.md` section 7 and
+`docs/navigation-plan.md` section 4.
 
 Consequences that follow from that shape, and that a reporter should know before spending
 time on them:
@@ -92,8 +111,13 @@ time on them:
 
 These are absent because they are not built, not because they were reviewed and passed:
 
-- There is no content sandbox between the page and the process, because there is no
-  untrusted document surface yet. When navigation lands, this section changes.
+- There is no content sandbox between the page and the process, and there is now an untrusted
+  document surface. A document served on Lucia's own scheme carries the policy `browser_shell::CSP`
+  states, which refuses scripts and refuses every origin but its own, so a served document runs no
+  code of its own. An external `http` or `https` address is loaded by the webview directly and no
+  policy from this repository reaches it, because `set_csp` covers asset-protocol responses only
+  (`tauri-2.13.1/src/manager/mod.rs:456`). No read in this repository measures what either kind of
+  document can reach beyond what those two statements say.
 - Nothing is persisted remotely. User data and card layouts are not stored: no code in this
   repository writes either, so a layout does not survive a restart. The account store that
   will hold them is `docs/browser-shell-plan.md` section 6 and task `#15`.
@@ -122,11 +146,23 @@ The two gates that end with `self-test` grade themselves the same way: they copy
 to a scratch directory, break one rule there, and require exactly the row that names that rule
 to report it.
 
+The table is not the whole set. Four gates read the navigation and the conductor surface —
+`sh tools/tab-list-local.sh`, `sh tools/document-webview-local.sh`,
+`sh tools/cod-front-local.sh` and `sh tools/nav-front-local.sh` — and `npm run check` runs all
+four, but no job in `.github/workflows/ci.yml` names any of them. A report about the address bar,
+the tab strip or the served document is graded by those four on a machine that runs `npm run
+check`, and a push does not run them. A fifth gate, `sh tools/check-no-operator-name.sh`, is in
+neither: it reads a name register held in a private checkout, and `CONTRIBUTING.md` step 8 states
+why.
+
 The row about the binary is graded twice, once as a setting and once as a number. The gate reads
 that `src-tauri/Cargo.toml` declares `strip = true` and that the bundle job sets
 `--remap-path-prefix`; the `report what the binary discloses` step of the same job then prints
 `nm --defined-only | wc -l` and `strings -n 8 | grep -c '^/home/runner'` for the artifact that run
-built. Run 49638124907 predates both settings and answered 29,132 and 264. A build is reproducible
+built. Run 49638124907 predates both settings. That binary answered 28,589 to `nm --defined-only`
+over a symbol table of 29,132 entries, and 261 to `grep -c '^/home/runner'` where a count of
+strings containing that prefix answers 264; the pair this file names is the pair the step prints,
+and `WORKLOG.md` carries the read both figures came from. A build is reproducible
 in what it discloses only as far as this repository's own sources reach: a dependency that embeds
 an absolute path through a macro no remap covers would still appear, which is why the step prints
 counts rather than asserting zero.

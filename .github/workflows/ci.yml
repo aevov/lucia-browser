@@ -260,12 +260,14 @@ jobs:
       - name: bundle the deb
         run: cd src-tauri && npx --yes @tauri-apps/cli@2 build --bundles deb --ci
 
-      # What the two settings above are for, read off the artifact rather than asserted: an
-      # unstripped, unremapped binary answered 29,132 symbols and 264 build-machine path strings in
-      # run 49638124907. This step prints the same two counts for this build so the claim in
-      # src-tauri/Cargo.toml is graded by the file it produces. It reports and does not gate: the
-      # gate is `node tools/check-bundle-config.mjs`, and a threshold on a number produced by
-      # dependencies this repository does not own would fail for reasons nobody can read here.
+      # What the two settings above are for, read off the artifact rather than asserted: in run
+      # 49638124907, before either setting, `nm --defined-only | wc -l` answered 28,589 over a
+      # symbol table of 29,132 entries, and `strings -n 8 | grep -c '^/home/runner'` answered 261
+      # where 264 strings contain that prefix. This step prints the two counts it names for this
+      # build, so the claim in src-tauri/Cargo.toml is graded by the file it produces. It reports
+      # and does not gate: the gate is `node tools/check-bundle-config.mjs`, and a threshold on a
+      # number produced by dependencies this repository does not own would fail for reasons nobody
+      # can read here.
       - name: report what the binary discloses
         run: |
           bin=src-tauri/target/release/lucia-browser

@@ -140,11 +140,15 @@ design documents:
 
 - what a user can do with the built deb today: open one window, run an ACL program, watch the
   cards the engine drew appear and advance, type an address and open it in a window of its own,
-  then move between windows and close one. `README.md` "What the bundle does today" is the
-  text to keep in step with.
-- what it cannot do: nothing of an operator's is stored, a COD conductor read reaches no page, and
-  the status row reports no trust grade for a served document. `docs/browser-shell-plan.md`
-  section 6 and `docs/navigation-plan.md` section 7.
+  then move between windows, give one the focus, step it back and forward, reload it, read the
+  address it is showing and close one. The conductor row takes a gateway, a registry digest and a
+  share key, all three typed by the operator, and prints the conductor a share key resolves to.
+  `README.md` "What the bundle does today" is the text to keep in step with.
+- what it cannot do: nothing of an operator's is stored, no card layout survives a restart, tabs
+  live for the lifetime of the process, a resolved conductor is held by the page for one call, and
+  the status row reports no trust grade for a served document: a tab is its own `WebviewWindow` and
+  no code path gives the page a grade, which `src/render/nav.js` states.
+  `docs/browser-shell-plan.md` section 6 and `docs/navigation-plan.md` section 7.
 - what is stored: nothing remotely, and no card layout at all. `ARCHITECTURE.md` section 2.
 - how to report a problem: `SECURITY.md`.
 
@@ -174,9 +178,12 @@ The `report what the binary discloses` step writes its counts into `$GITHUB_STEP
 `gh api repos/aevov/lucia-browser/actions/runs/<run-id>/summary` answers `404 Not Found` from this
 host for a run whose job list the same client reads correctly, so the summary is not the place to
 read them from. The artifact is: `gh run download <run-id> -n lucia-deb`, then `dpkg-deb -x`, then
-`nm --defined-only <binary> | wc -l` and `strings -n 8 <binary> | grep -c '^/home'`. Run
-49642144085 answered 0 and 0 against 28,589 and 261 for run 49638124907, which is the pair a later
-release is compared against.
+`nm --defined-only <binary> | wc -l` and `strings -n 8 <binary> | grep -c '^/home/runner'`, which
+are the two commands the step itself runs and both read `usr/bin/lucia-browser` and nothing else.
+Run 49642144085 answered 0 and 0 against 28,589 and 261 for run 49638124907, which is the pair a
+later release is compared against. A zero for the binary is not a zero for the tree: `grep -c
+'^/home'` over every extracted file is a wider read, and a vendored library in the deb can carry the
+runner's own cargo paths. File that wider read with the release rather than assuming it.
 
 Copy into the next `WORKLOG.md` section: the run id, the deb's path and byte count, its
 sha256, and the artifact link. The commit that adds a release cannot carry the read of the run
