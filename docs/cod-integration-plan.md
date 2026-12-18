@@ -1,10 +1,11 @@
 # COD integration plan: the conductor path the browser cannot reach
 
-Written 2026-12-18T21:32:06Z for task #35. `shell/src/cod.rs` resolves a share key to the conductor
-the coordinate names for it, and no window in the running browser can call it. This plan closes that
-gap: one command in the bundle, three fields in the front-end, and five acceptance rows, a15 to a19.
-It leaves one decision to the owner, which is where the registry digest a read is verified under
-comes from; section 3 names the three sources and the one this plan takes.
+Written 2026-12-18T21:32:06Z for task #35, and amended the same evening to record the owner's ruling.
+`shell/src/cod.rs` resolves a share key to the conductor the coordinate names for it, and no window in
+the running browser can call it. This plan closes that gap: one command in the bundle, three fields in
+the front-end, and five acceptance rows, a15 to a19. The one decision this plan left to the owner is
+made: the registry digest is typed into the window by the operator, and section 3 records the ruling
+with the two options it passed over.
 
 ## 1. What the tree has today
 
@@ -91,7 +92,8 @@ reordered.
 
 The first is the owner's. The other two the API settles.
 
-The pin comes from a source outside this repository, and three are available.
+The pin comes from a source outside this repository, and three were available. The owner ruled on
+2026-12-18 that the operator types it into the window, which is (a).
 
 (a) The operator types the digest into the window each session. This needs no new process and cannot
 fail in the direction that matters: a wrong digest is refused by `fetch_registry` and reported as
@@ -107,12 +109,11 @@ re-derivation: the survey's two digests differ precisely because the derived fil
 (c) The pin is read at runtime from a file beside the registry the gateway serves. This is the only
 option needing no operator action, and it is circular: a reader that takes the digest from the same
 directory as the bytes has no independent evidence, which is the exact failure section 5.6 rule 1
-exists to refuse. The plan does not take this option.
+exists to refuse. This plan refuses it.
 
-This increment takes (a) and records (b) as the follow-up. The reason is that (a) lands inside the
-bundle without a release process, and the row that grades it (a15) is the same row either source
-would need, so moving to (b) later changes where the operator reads the digest from and not what the
-code checks.
+(b) stays the follow-up. The row that grades the source (a15) reads that the call site passes a pin,
+which is the same row under either source, so moving to (b) later changes where the operator reads
+the digest from and not what the code checks.
 
 The gateway address is not in the repository. A hard-coded address would put the operator's service
 layout in a public repository, and the port is not stable across a restart, so a literal would be
@@ -125,14 +126,21 @@ states that rule and section 5 places the reads.
 ## 4. What the front-end may print, and what it must not
 
 PROTOCOLS.md section 5.4 keeps the registry out of this repository because "publishing the row set
-would publish every conductor hostname and mesh address in it". Two of the three values an outcome
+would publish every conductor hostname and mesh address in it". The two values a resolved outcome
 carries fall on different sides of that line.
 
-`cod_url` is a mesh URL: the address the registry puts a conductor behind. It is not printable. A
-status row that rendered it would put a mesh address on the screen, and a screenshot of that row is a
-public place for it. The command returns it, because a caller that wants to send a request to the
-conductor needs it and a bundle that dropped it would have to be changed again to serve that; the
-page does not read it. Row a17 grades that separation.
+`cod_url` is a mesh URL: the address the registry puts a conductor behind. It is not printable, and
+this increment does not return it at all. The first draft of this plan had the command return it and
+the page not read it; reading `crates/cod-client/src/lib.rs` settled the question differently. The
+document's `codEntry` field is an unvalidated `Option<String>` (`:140`) and `cod_url` is
+`format!("{base}/{}", conductor.cip)` over it (`:264-270`), so the value carries whatever text the
+registry document held. Every other command in the bundle builds its JSON string with `format!` —
+`browser_shell::outcome` at `shell/src/navigate.rs:163-165` is the shape — and serialising unvalidated
+document text into a quoted JSON field would put a registry author one quote away from a string the
+page's `JSON.parse` rejects. No caller in this tree reads the value, so the command returns `family`,
+`cip` and `state`, and a caller that needs the URL reaches `Registry::cod_url` in the crate rather
+than through the page. Row a17 grades the weaker claim this supports: `src/` names no `cod_url`, and
+the command never puts one in the string it returns.
 
 `cip` is a conductor identifier, and its grammar is `cip-[a-z0-9]+` (PROTOCOLS.md section 5.4). It is
 not a hostname and not an address. The repository already carries `cip` values of this shape in
@@ -140,17 +148,26 @@ not a hostname and not an address. The repository already carries `cip` values o
 `cip` on a status row is the same class of value the tree already publishes. The page prints it.
 
 The family is printed as it is everywhere else in this front-end: `ok` or `refused`, read by
-`src/main.js`'s `say` and coloured by `src/styles.css`. A refusal prints the state the error names,
-which is what the address bar already does, and no refusal state in `cod_client::Error` carries a
-hostname — `NotLoopback` carries the address that was refused, and section 4's rule is that the page
-prints the family and the state, not the argument that produced it. Row a17 reads both halves.
+`src/main.js`'s `say` and coloured by `src/styles.css`. A refusal prints the state
+`cod_client::Error` renders through its `Display` impl at `crates/cod-client/src/lib.rs:73`. The first
+draft of this paragraph claimed that no refusal state carries a hostname and then named `NotLoopback`
+as carrying one, which contradicted itself. The enumeration at `:32-71` is the read, and two variants
+need accounting for. `NotLoopback(String)` at `:66` carries the gateway address that was refused,
+which is the operator's own typed input echoed back and not a registry value, so printing it
+discloses nothing the operator did not type. `DigestMismatch { expected, found }` at `:62` carries two
+64-character hex digests: the pin the window held and the digest of the bytes the gateway served.
+Printing both is what a refusal needs as its evidence, and row a18 grades the source text rather than
+the DOM, so a digest appearing at runtime is not the edit that row refuses. Row a17 reads both halves.
 
 ## 5. What changes in each directory
 
 `src-tauri/src/main.rs` gains one command, `resolve_conductor(url, pin, key) -> Result<String,
 String>`, which calls `browser_shell::resolve_conductor` and serialises the three outcomes into the
-JSON shape a16 names. No existing command changes, and the `tauri::State` the shell holds is not
-involved: this command reads no window and holds no session state, so it takes no `AppHandle`.
+JSON shape a16 names: `family` naming one of `resolved`, `unhomed` and `refused`, `cip` carrying the
+conductor identifier when one was named and empty otherwise, and `state` carrying what
+`cod_client::Error` rendered when the read was refused and empty otherwise. `cod_url` is not a field,
+for the reason section 4 gives. No existing command changes, and the `tauri::State` the shell holds is
+not involved: this command reads no window and holds no session state, so it takes no `AppHandle`.
 
 `src-tauri/Cargo.toml` changes nothing. `browser-shell` is already a dependency and
 `resolve_conductor` is already exported from it.
@@ -206,10 +223,14 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   name the front-end does not read and reordering the enum would change what the page prints with no
   row noticing. Graded by a Node test over `shell/examples/cod_json.rs`, mirroring
   `tools/nav-front-test.mjs`, with one row per variant and a row reading the field set of each.
-- a17 — the page renders no mesh address. `src/` reads no `cod_url`. Fails when the front-end prints
-  the URL a resolved outcome carries, because that value is a mesh URL and section 5.4 of
-  PROTOCOLS.md keeps the row set out of this repository for exactly that reason. Graded by a read over
-  `src/` requiring 0 matching lines, with a control that plants one render in a scratch copy.
+- a17 — neither half carries a mesh address. `src/` reads no `cod_url`, and the string
+  `src-tauri/src/main.rs` builds for this command has no `cod_url` field. Fails when either half
+  changes: the front-end rendering a URL, or the command serialising one. The reason is two-fold and
+  section 4 gives both — the value is a mesh URL, which PROTOCOLS.md section 5.4 keeps out of this
+  repository, and it is unvalidated text from the registry document, which a `format!`-built JSON
+  string would carry into a quoted field. Graded by two reads, one over `src/` and one over
+  `src-tauri/src/`, each requiring 0 matching lines and each with a control that plants the edit in a
+  scratch copy.
 - a18 — the page holds no gateway address and no pin. `src/` names no `http://127.0.0.1` literal, no
   hostname and no 64-character hex string. Fails when either input is hard-coded, because a
   hard-coded pin is a claim about bytes nobody re-verified and a hard-coded gateway puts the
@@ -234,10 +255,11 @@ digest the window carried.
 A live conductor read. Nothing serves `/cod/registry.json` over loopback on this host at the moment
 of writing (section 1), and starting a gateway that serves the operator's registry is a step this
 repository cannot take: the registry is not here, and the tool that derives and serves it lives in
-the operator's checkout. What a live read needs, recorded rather than done, is a gateway the
-operator starts, a digest the operator reads from an independent record, and an instrument of the
-shape `tools/qns-live-read.sh` already holds — cells that agree, a count, and a finding for the cell
-that does not, with no hostname printed. Row a13's instrument and section 8's table are the pattern.
+the operator's checkout. What a live read needs, recorded rather than done, is a gateway the operator
+starts, a digest the operator carries — which section 3's ruling has them type into the window — and
+an instrument of the shape `tools/qns-live-read.sh` already holds: cells that agree, a count, and a
+finding for the cell that does not, with no hostname printed. Row a13's instrument and section 8's
+table are the pattern.
 
 A signing key, and any claim above `digest`. The ruling in PROTOCOLS.md section 6.1 leaves identity
 with the operator's node, so the best grade this tree can produce for a resolved conductor is `digest`
@@ -264,7 +286,7 @@ a10 landed is what makes that absence visible rather than silent.
 | --- | --- | --- |
 | a15 | a read over `src-tauri/src` requiring the call site to pass a pin, with a control planting `None` | this machine |
 | a16 | `tools/cod-front-local.sh` over `shell/examples/cod_json.rs`, grading `tools/cod-front-test.mjs`, run by `npm run test:codfront` | this machine |
-| a17 | a read over `src/` requiring 0 matching lines, with a control planting one render | this machine |
+| a17 | two reads, one over `src/` and one over `src-tauri/src/`, each requiring 0 matching lines with a control planting the edit | this machine |
 | a18 | a read over `src/` with one control per half | this machine |
 | a19 | a read over the tracked paths with a control planting one file | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
