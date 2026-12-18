@@ -30,10 +30,19 @@ fixture answers both modules rather than two that can disagree.
 `tools/check-bundle-config.mjs` gained `surface-csp-names-no-remote-origin`, reading that constant
 against the same `CSP_SOURCES` set it applies to the config's policy.
 
-The bundle half has still not landed. `src-tauri/src/main.rs` registers two commands and no
-protocol handler, and `src/` holds no address bar, so `ARCHITECTURE.md:27-29` and
-`docs/release-checklist.md` section 8 remain true as written and are corrected in the commit that
-lands those. Rows a11, a12 and a14 are unchanged by this commit, and a13's bundle half is unchanged.
+Status as of 2026-12-18T19:55:58Z, task #30: the tab list's rule has landed in `shell/`.
+`shell/src/tabs.rs` carries `Tab` and `tab_list`, exported at `shell/src/lib.rs:40`, and no Tauri
+type reaches it, so row a5 still reads green. `list_tabs` in `src-tauri/src/main.rs` returns that
+string over `Manager::webview_windows`, so a11's first half — the labels and titles the binary
+holds — is in the tree, and its second half, a strip that prints them, is not: `src/` still holds no
+tab strip and no address bar. Row a11 is graded by `tools/tab-list-local.sh`, which emits through
+`shell/examples/tabs_json.rs` and grades `tools/tab-list-test.mjs` over an unedited copy and then
+over three encoder breaks.
+
+The bundle half is now partly in the tree: one command, no protocol handler, and no address bar in
+`src/`. So `ARCHITECTURE.md:27-29` and `docs/release-checklist.md` section 8 remain true as written
+and are corrected in the commit that lands the rest. Rows a12 and a14 are unchanged by this commit,
+and a13's bundle half is unchanged.
 
 ## 1. What the tree has today
 
@@ -157,15 +166,19 @@ string, so it belongs with the resolver rather than in the bundle: it takes a st
 which family the address belongs to and, for the mesh family, the address to hand
 `Resolver::fetch`. The document surface is the same argument one step later. Which bytes a served
 document carries and which policy it runs under is a rule about an address rather than about a
-window, so `serve` lives here and the handler in `src-tauri/` is an adapter over it. Both landed in
-`shell/src/navigate.rs` and `shell/src/surface.rs`, and the loopback forwarder their rows read
-against is `shell/src/testserver.rs`, so one fixture answers both modules. No Tauri type reaches
-this crate, which is what row a5 grades and what keeps `cargo test -p browser-shell` runnable on
-this machine without webkit headers.
+window, so `serve` lives here and the handler in `src-tauri/` is an adapter over it. The tab list
+is the same argument a third time: which names one window travels under, and in what order the list
+prints them, is a rule about a value the front-end reads rather than about a window, so `tab_list`
+lives here and the command in `src-tauri/` supplies the windows. All three landed in
+`shell/src/navigate.rs`, `shell/src/surface.rs` and `shell/src/tabs.rs`, and the loopback forwarder
+their rows read against is `shell/src/testserver.rs`, so one fixture answers both modules. No Tauri
+type reaches this crate, which is what row a5 grades and what keeps `cargo test -p browser-shell`
+runnable on this machine without webkit headers.
 
 `src-tauri/` gains the commands and the protocol handler. The commands are `create_tab`,
 `close_tab`, `focus_tab`, `navigate`, `go_back`, `go_forward`, `reload`, `get_url` and
-`list_tabs`, registered beside the two that exist at `src-tauri/src/main.rs:56`. The document
+`list_tabs`, registered beside the two that exist at `src-tauri/src/main.rs:56`. `list_tabs` is
+registered; the other eight are not, and neither is the handler. The document
 surface is one `register_asynchronous_uri_scheme_protocol` handler, registered in `setup` before
 the first window is created. It is the asynchronous form because `Resolver::fetch` is blocking
 `std::net` I/O, which `shell/src/resolve.rs:14-15` records and which is the reason the resolver
@@ -225,7 +238,14 @@ Each row names the edit that makes it fail. None is satisfied by a build that ex
   titles the binary holds, and every window the binary creates is in that list. Graded by a Node
   test over the emitted JSON, in the shape `tools/shell-render-test.mjs` grades the card
   payload. Fails when a window is created and not recorded, because the strip then shows fewer
-  tabs than the binary holds and a close command targets a label the strip never printed.
+  tabs than the binary holds and a close command targets a label the strip never printed. Landed
+  as `shell/src/tabs.rs`: `tab_list` emits one key holding one array of `{label, title}` in
+  ascending label order, because `Manager::webview_windows` returns a `HashMap` and the order it
+  yields is not a rule anything states. `list_tabs` in `src-tauri/src/main.rs` returns that string
+  over the windows the binary holds, and a title that cannot be read is reported as the label
+  rather than dropping the entry. `tools/tab-list-local.sh` emits through
+  `shell/examples/tabs_json.rs` and grades `tools/tab-list-test.mjs`, whose expected labels and
+  titles come from its own command line rather than from the encoder's output.
 - a12 — the increment adds no initialization script to a document webview. Graded by a grep over
   `src-tauri/src` for `initialization_script` (`tauri-2.13.1/src/webview/mod.rs:1043`) requiring
   zero, carrying the app page's own count as the case where a match is expected. Fails when a
@@ -283,7 +303,7 @@ a Node test and a grep, and a14 by the three reads section 6 names.
 | a8 | `cargo test -p browser-shell --locked`, mutants in `tools/shell-mutants.sh` | this machine |
 | a9 | `cargo test -p browser-shell --locked`, over the fixture in `shell/src/testserver.rs` | this machine |
 | a10 | the same suite, and `document-surface-serves-an-empty-policy` in `tools/shell-mutants.sh` | this machine |
-| a11 | a Node test over `list_tabs` output, beside `tools/shell-render-test.mjs` | this machine |
+| a11 | `tools/tab-list-local.sh` over `shell/examples/tabs_json.rs`, grading `tools/tab-list-test.mjs` | this machine |
 | a12 | a grep over `src-tauri/src`, beside `tools/shell-render-local.sh:151` | this machine |
 | a13 | the same suite as a8 | this machine |
 | a14 | `tools/shell-render-local.sh`, `node tools/check-bundle-config.mjs`, and a read of `src-tauri/Cargo.toml` | this machine |

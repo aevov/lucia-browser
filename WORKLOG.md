@@ -452,3 +452,62 @@ tabs question section 3 left open is now answered from the vendored sources and 
 `tauri-2.13.1/src/window/mod.rs:1237`, so a tab inside one window would require enabling tauri's
 `unstable` feature, while `Manager::webview_windows` at `tauri-2.13.1/src/lib.rs:617` is ungated and
 gives `list_tabs` its read.
+
+## 2026-12-18 — the tab list (task #30)
+
+The first piece of the bundle half's shell side to land. `shell/src/tabs.rs` is new: `Tab` carries a
+label and a title, and `tab_list` emits one top-level key holding one array of those two names in
+ascending label order. `list_tabs` in `src-tauri/src/main.rs` is the third command the binary
+registers and it returns that string over `Manager::webview_windows` rather than keeping a list of
+its own, so a window the binary holds cannot be absent from what the front-end reads.
+
+The order is decided in the crate and not in the command because `Manager::webview_windows` returns a
+`HashMap` (`tauri-2.13.1/src/lib.rs:617`), and the order a `HashMap` yields is not a rule anything
+states. A strip that printed it would move a tab when an unrelated one closed, and two runs over one
+set of windows would print two orders. The label travels beside the title rather than instead of it
+because two callers read them: the operator reads a title, and a close or focus command resolves
+against a label. A strip that printed titles only would offer the operator a name the binary cannot
+resolve, which is the failure acceptance row a11 names.
+
+A title that cannot be read is reported as the label rather than dropping the entry. `Window::title`
+returns a result (`tauri-2.13.1/src/window/mod.rs:1696`) and the read can fail against a window that
+closed between the enumeration and the read. Dropping the entry there would produce exactly the short
+list the row refuses, and the label is what a command resolves against either way.
+
+The instrument is `tools/tab-list-local.sh`, which emits through the new
+`shell/examples/tabs_json.rs` — the same function the command returns — and grades the new
+`tools/tab-list-test.mjs`. The pairs the test reads as expected are the pairs on the test's own
+command line, not anything the encoder wrote, so a list that dropped a window, printed the order it
+was given, or renamed a field disagrees with them. Three breaks each move exactly one row: dropping
+an entry after the sort moves the count row, removing the sort moves the order row, and a
+`#[serde(rename)]` on the title moves the names row. A fourth read is a grep, not an edit: the run
+requires `browser_shell::tab_list` to appear in `src-tauri/src`, which is what makes the graded text
+the text the command returns.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #30 The tab list | `shell/src/tabs.rs` is new, 139 lines: `Tab` and `tab_list`, sorted by label, emitting `{"tabs":[{"label":…,"title":…}]}`. `shell/examples/tabs_json.rs` is new, 54 lines: the emit the gate reads, taking `label=title` pairs and reporting the window and byte counts on stderr. `tools/tab-list-test.mjs` is new, 137 lines: four rows. `tools/tab-list-local.sh` is new, 234 lines: the grep, the control and three encoder breaks. `shell/src/lib.rs` gains `mod tabs;` at :29 and the export at :40. `src-tauri/src/main.rs` goes from 59 to 83 lines: `list_tabs` at :52 and the third name in `generate_handler!` at :80. `docs/navigation-plan.md` gains a status paragraph, a "Landed as" clause on a11, the command sentence in section 5 and the instrument row for a11 in section 8. | `cargo test -p browser-shell --locked` reads 40 passed, 0 failed, three of them `tabs::tests::*`. `sh tools/tab-list-local.sh` reads PASS with the control at 4 rows and the three breaks each moving exactly one row named for it. `sh tools/shell-render-local.sh` reads PASS over 8 rows, which carries row a14's first read: `the-binary-names-no-card-field` at 0 matching lines in `src-tauri/src` and 16 in the renderer. `cargo fmt --all --check` reads exit 0 over 0 lines and `cargo clippy --workspace --all-targets --locked -- -D warnings` reads exit 0 over 0 warning or error lines. `node tools/check-bundle-config.mjs` reads PASS over 12 rows and its self-test PASS over 13 breaks. `sh tools/check-no-operator-name.sh` reads PASS over 4 rows, `sh tools/check-licensing.sh` PASS and `sh tools/check-version.sh` PASS. Row a12's grep reads 0 matching lines for `initialization_script` in `src-tauri/src`, and `src-tauri/Cargo.toml` reads 0 `wry` entries. Logs at `$HOME/tmp/lucia-tabs-test2.log`, `$HOME/tmp/lucia-tab-list-20261218-run3.log`, `$HOME/tmp/shell-render-tabs.log`, `$HOME/tmp/bundle-config-tabs.log` and `$HOME/tmp/bundle-config-tabs-selftest.log`. |
+
+The instrument's first two runs failed, and both failures are recorded rather than quietly fixed.
+The first stopped in the control: `ar` reported `liblz4.a: error reading …lz4hc.o: file truncated`
+while building in a scratch directory on the external drive, which read 245,436,416 B available of
+114 GB in the same command that read the failure. The scratch moved to the root partition, which read
+213,037,260,800 B available at that moment, and the run repeated. The second was a defect in the
+script itself: two cells wrote their output under one name and read it under another, so both
+reported that no row had failed while the rows had in fact run and the emit had in fact been
+produced. The labels now agree. Both runs are at `$HOME/tmp/lucia-tab-list-20261218.log` and
+`$HOME/tmp/lucia-tab-list-20261218-run2.log`, and the run cited above is the third, started after
+the last edit to `shell/src` and to `tools/tab-list-local.sh`.
+
+The drive is still the constraint and the ruling is the one section 7c of `~/.qoder/AGENTS.md`
+records: when the drive is the smaller figure, put the build on `/` and say so. Nothing under
+`/mnt/cr8os-data/tmp` was deleted; that 45 GB is other lanes' scratch.
+
+What this commit does not change. `src-tauri/src/main.rs` registers three commands and no protocol
+handler, so nothing calls `serve` yet and rows a9 and a10 remain graded on the rule rather than on a
+running window. The other eight commands section 5 names are not registered, and `src/` still holds no
+tab strip, no address bar and no status row, so a11's second half and a13's bundle half are not
+landed; `ARCHITECTURE.md:27-29` and `docs/release-checklist.md` section 8 remain true as written and
+are corrected in the commit that lands those. Row a12's grep is read here at 0 but the row's own
+claim — that no document webview carries an initialization script — is not yet testable, because the
+tree creates no document webview.
