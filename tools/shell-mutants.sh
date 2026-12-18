@@ -15,9 +15,12 @@
 # the only rows that fail. A mutant that leaves the suite green means the row cannot
 # see that rule, which is a defect in the row and not in the mutant.
 #
-# Two of the mutants below grade rows a8 and a13 of `docs/navigation-plan.md` section 6,
-# which the shell's address dispatch carries: a8 that the dispatch reads the scheme as well
-# as the authority, and a13 that a refusal never arrives as a family that loads something.
+# Four of the mutants below grade rows of `docs/navigation-plan.md` section 6. Two grade the
+# shell's address dispatch: a8 that the dispatch reads the scheme as well as the authority, and
+# a13 that a refusal never arrives as a family that loads something. Two grade the document
+# surface: a10 that every response carries the policy this crate writes rather than an empty
+# header, and that the state printed for a served document is the state `qns_client` graded those
+# bytes at rather than one the surface chose.
 #
 # Nothing is written into the repository. The whole workspace is copied once under a
 # scratch directory, every mutant is applied to that copy, and the copy's `shell/src`
@@ -280,15 +283,17 @@ fi
 
 # a3 — the transport finding. Grading an empty response as though a forwarder had
 # answered it turns "nothing was listening" into a trust state about bytes never
-# received, which is the claim the row refuses. Three rows read that branch: the one
-# with no listener, the one whose addresses are refused before a connection, and the
+# received, which is the claim the row refuses. Four rows read that branch: the one
+# with no listener, the one whose addresses are refused before a connection, the
 # navigation row that hands every refusal to `Proxy::fetch` and requires the state it
-# named to be the state the crate returned. A refusal reported as an answer would let
-# that row print a trust state for bytes it never asked for.
+# named to be the state the crate returned, and the surface row that requires a refusal
+# rather than a body when nothing was listening. A refusal reported as an answer would let
+# those rows print a trust state for bytes they never asked for.
 transport_from='            Err(e) => Outcome::Transport(e),'
 transport_to=$(cat <<'TO'
             Err(_) => Outcome::Answered {
                 status: 0,
+                content_type: None,
                 proxy_action: None,
                 body: Vec::new(),
                 verdict: Box::new(self.grade(
@@ -308,10 +313,11 @@ if restore_pristine && apply_mutant resolve.rs "$transport_from" "$transport_to"
         tail -6 "$scratch/transport-becomes-answer.out" | sed 's/^/       /'
         fail=1
     else
-        grade_mutant transport-becomes-answer 3 \
+        grade_mutant transport-becomes-answer 4 \
             resolve::tests::with_no_forwarder_listening_the_outcome_carries_no_trust_state \
             resolve::tests::an_address_the_forwarder_would_refuse_never_reaches_a_connection \
-            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned
+            navigate::tests::every_refusal_names_the_state_the_forwarder_would_have_returned \
+            surface::tests::a_mesh_address_with_no_forwarder_listening_is_a_refusal_rather_than_an_empty_document
     fi
 else
     echo "FAIL transport-becomes-answer: the substitution did not apply to shell/src/resolve.rs"
@@ -446,6 +452,48 @@ if restore_pristine && apply_mutant navigate.rs "$webview_from" "$webview_to"; t
     fi
 else
     echo "FAIL refusal-becomes-a-navigation: the substitution did not apply to shell/src/navigate.rs"
+    fail=1
+fi
+
+# a10 — the policy is present but empty. A response whose `content-security-policy` header carries
+# no value reads as present to a caller that checks only for the name, and the served document then
+# runs with no policy, which is weaker than the position the app page is in under
+# `src-tauri/tauri.conf.json:20`. One row moves: the one that reads the header off the response
+# rather than off the constant beside it.
+policy_from='                headers.push(("content-security-policy", CSP.to_string()));'
+policy_to='                headers.push(("content-security-policy", String::new()));'
+if restore_pristine && apply_mutant surface.rs "$policy_from" "$policy_to"; then
+    if run_suite document-surface-serves-an-empty-policy; then
+        echo "FAIL document-surface-serves-an-empty-policy: the suite is green with a policy header that carries no value"
+        tail -6 "$scratch/document-surface-serves-an-empty-policy.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant document-surface-serves-an-empty-policy 1 \
+            surface::tests::every_response_the_surface_returns_carries_a_policy
+    fi
+else
+    echo "FAIL document-surface-serves-an-empty-policy: the substitution did not apply to shell/src/surface.rs"
+    fail=1
+fi
+
+# The state printed for a served document is the state graded. `Resolver::fetch` grades the bytes
+# the forwarder sent and returns that verdict; a surface that wrote a state of its own would report
+# a finding about bytes it never read, which is the shape row a3 of `docs/browser-shell-plan.md`
+# makes impossible for a transport finding and this makes impossible for a served document.
+# One row moves: the one that reads the state off the response.
+trust_from='                    trust: verdict.state.name(),'
+trust_to='                    trust: "unsigned",'
+if restore_pristine && apply_mutant surface.rs "$trust_from" "$trust_to"; then
+    if run_suite the-surface-prints-a-state-it-did-not-grade; then
+        echo "FAIL the-surface-prints-a-state-it-did-not-grade: the suite is green with a state the grade never returned"
+        tail -6 "$scratch/the-surface-prints-a-state-it-did-not-grade.out" | sed 's/^/       /'
+        fail=1
+    else
+        grade_mutant the-surface-prints-a-state-it-did-not-grade 1 \
+            surface::tests::one_mesh_address_costs_one_connection_and_serves_the_bytes_the_forwarder_read
+    fi
+else
+    echo "FAIL the-surface-prints-a-state-it-did-not-grade: the substitution did not apply to shell/src/surface.rs"
     fail=1
 fi
 

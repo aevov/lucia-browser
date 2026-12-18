@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //! The Lucia browser shell: a session over the Nara draw queue, the card layout that
 //! queue paints, the payload a front-end reads, the family a typed address belongs to,
-//! the forwarder path a `.q` address takes to reach a body, and the COD path a share
-//! key takes to reach a conductor.
+//! the response one typed address is served with, the forwarder path a `.q` address takes
+//! to reach a body, and the COD path a share key takes to reach a conductor.
 //!
 //! This crate carries no Tauri, webview or HTTP-stack dependency, so
 //! `cargo test -p browser-shell` grades the shell's rules on any machine that can
@@ -24,6 +24,9 @@ mod layout;
 mod navigate;
 mod resolve;
 mod session;
+mod surface;
+#[cfg(test)]
+mod testserver;
 mod wire;
 
 pub use cod::{resolve_conductor, CodOutcome};
@@ -31,4 +34,5 @@ pub use layout::{place, LayoutError, Placement, EXTENT};
 pub use navigate::{dispatch, Family};
 pub use resolve::{Outcome, Resolver};
 pub use session::Session;
+pub use surface::{serve, Served};
 pub use wire::{payload, placements, DrawPayload};

@@ -3,8 +3,9 @@
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //
 // What the bundle job reads before it compiles: src-tauri/tauri.conf.json, the capability
-// files beside it, the front-end directory the config names, the manifest whose release profile
-// links the binary, and the workflow whose bundle job sets the compiler flags.
+// files beside it, the front-end directory the config names, the shell source carrying the
+// policy a served document runs under, the manifest whose release profile links the binary,
+// and the workflow whose bundle job sets the compiler flags.
 //
 //   node tools/check-bundle-config.mjs               grade this checkout
 //   node tools/check-bundle-config.mjs self-test      grade this script
@@ -25,10 +26,11 @@
 // same document at definitions.BundleConfig.properties.targets.description.
 //
 // self-test copies the files these rows read into a scratch directory and applies one break at a
-// time, requiring exactly the row named for that break to report it. Twelve breaks: seven edit the
+// time, requiring exactly the row named for that break to report it. Thirteen breaks: seven edit the
 // copied config, one edits the front-end source, one edits the capability, two edit the bundle
-// manifest and one edits the workflow. No break removes an input another row reads, so a case that
-// trips two rows is a defect in these rows and fails the run.
+// manifest, one edits the workflow and one edits the shell source that carries the served
+// document's policy. No break removes an input another row reads, so a case that trips two rows is a
+// defect in these rows and fails the run.
 //
 // Nothing here compiles and no network access is needed. The scratch directory is under TMPDIR.
 
@@ -204,6 +206,37 @@ function grade(root, out) {
   }
   emit("csp-names-no-remote-origin", cspProblem);
 
+  // The document surface writes its own policy in Rust, because `set_csp` reaches only
+  // asset-protocol HTML responses and a response a handler builds is sent with the headers that
+  // handler wrote (tauri-2.13.1/src/manager/mod.rs:456, and the dispatch at
+  // src/manager/webview.rs:236-248). That constant is read against the same source set as the
+  // config's above, so one copy of the set grades both and a policy that names a remote origin
+  // fails here rather than in a served document.
+  const surfacePath = join(root, "shell/src/surface.rs");
+  let surfaceProblem = "";
+  if (!existsSync(surfacePath)) {
+    surfaceProblem = `no ${surfacePath}, so the policy a document served on Lucia's own scheme runs under is not readable`;
+  } else {
+    const declared = readFileSync(surfacePath, "utf8").match(/^pub const CSP: &str = "([^"]*)"/mu);
+    if (declared === null) {
+      surfaceProblem =
+        "shell/src/surface.rs declares no `pub const CSP: &str`, so the served document's policy is not readable from the tree";
+    } else {
+      const offenders = [];
+      for (const directive of declared[1].split(";")) {
+        const tokens = directive.trim().split(/\s+/).filter((t) => t !== "");
+        if (tokens.length === 0) continue;
+        for (const source of tokens.slice(1)) {
+          if (!CSP_SOURCES.has(source)) offenders.push(`${tokens[0]} ${source}`);
+        }
+      }
+      if (offenders.length > 0) {
+        surfaceProblem = `the surface policy names sources outside the local set: ${offenders.join(", ")}`;
+      }
+    }
+  }
+  emit("surface-csp-names-no-remote-origin", surfaceProblem);
+
   // A style attribute or a <style> block in the shipped page is dropped by style-src 'self', so
   // the card colour would vanish only in the built app. The renderer writes through the CSSOM
   // instead, which the policy does not touch, and this row keeps that from being an assumption.
@@ -301,7 +334,7 @@ for (const line of out) console.log(line);
 
 if (mode === "check") {
   if (failed.length === 0) {
-    console.log(`PASS bundle config: ${out.filter((l) => l.startsWith("ok   ")).length} rows over src-tauri, src and the bundle job`);
+    console.log(`PASS bundle config: ${out.filter((l) => l.startsWith("ok   ")).length} rows over src-tauri, src, shell and the bundle job`);
     process.exit(0);
   }
   console.log(`FAIL bundle config: ${failed.length} row(s): ${failed.join(", ")}`);
@@ -392,6 +425,16 @@ const CASES = [
     file: ".github/workflows/ci.yml",
     text: (t) => t.replace(/--remap-path-prefix=\S+/gu, "-C opt-level=3"),
   },
+  {
+    name: "surface-csp-names-a-remote-origin",
+    row: "surface-csp-names-no-remote-origin",
+    file: "shell/src/surface.rs",
+    text: (t) =>
+      t.replace(
+        /form-action 'none'"/u,
+        "form-action 'none'; connect-src https://example.com\"",
+      ),
+  },
 ];
 
 function buildScratch(work) {
@@ -404,6 +447,7 @@ function buildScratch(work) {
   cpSync(join(repoRoot, "src-tauri/capabilities"), join(work, "src-tauri/capabilities"), { recursive: true, force: true });
   cpSync(join(repoRoot, "src-tauri/icons"), join(work, "src-tauri/icons"), { recursive: true, force: true });
   cpSync(join(repoRoot, "src"), join(work, "src"), { recursive: true, force: true });
+  cpSync(join(repoRoot, "shell/src"), join(work, "shell/src"), { recursive: true, force: true });
 }
 
 const scratch = mkdtempSync(join(tmpdir(), "lucia-bundle-config-"));

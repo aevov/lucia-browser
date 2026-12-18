@@ -391,3 +391,64 @@ navigation as absent, because both remain true: `src-tauri/src/main.rs` still re
 and no protocol handler, and `src/` still holds no address field. Rows a9 to a12 are untouched, and
 the bundle half of a13 — a `navigate` command that returns a state rather than `Ok(())`, and an
 address bar that keeps what was typed — lands with the commands section 5 names.
+
+## 2026-12-18 — the document surface (task #29)
+
+The first unit of the bundle half of `docs/navigation-plan.md` section 5 that is readable on this
+machine. `shell/src/surface.rs` is new: `serve(resolver, url)` reads the family from `dispatch`,
+fetches once in the mesh family, and returns the bytes the forwarder sent with the status it
+reported, the content type it stated and the policy the surface writes. `Served` has three variants
+and no fourth — a body, a refusal carrying one named state, and the external family the surface does
+not serve — so a caller cannot print a trust state for an address that reached no forwarder, which
+is the split `shell/src/resolve.rs:41-59` already makes for an `Outcome`.
+
+The policy is written here rather than inherited because `set_csp` reaches only asset-protocol HTML
+responses (`tauri-2.13.1/src/manager/mod.rs:456`), so a response a handler builds is sent with the
+headers that handler wrote. A document served on Lucia's own scheme would otherwise run with no
+policy at all, weaker than the position the app page is in today under `src-tauri/tauri.conf.json:20`.
+Every source the constant names is one `tools/check-bundle-config.mjs:64` already carries, and the
+document families are closed on purpose: `Proxy::fetch` reads one response and this crate rewrites
+no subresource URL, so a policy permitting a fetch, a frame or a worker would be a permission the
+surface cannot honour. Section 7 of the plan records that absence, and the header is what makes it
+visible on the response rather than silent.
+
+One address costs one connection, which is the read row a9 makes. `serve` fetches once and builds
+the response from that one outcome, and nothing dials again to read a header. The fixture that
+counts accepted connections used to live inside `resolve.rs`'s test module and is now
+`shell/src/testserver.rs`, so rows a3 and a9 read one listener rather than two that can disagree
+about what the forwarder sent. That listener now answers `Content-Type: text/html` beside the digest
+header, and `Outcome::Answered` carries the content type the forwarder stated, because a response
+built from those bytes would otherwise have to guess the type again.
+
+| Task | Change | Verification read |
+| --- | --- | --- |
+| #29 The document surface | `shell/src/surface.rs` is new, 226 lines: `serve`, `Served` with three variants, and `CSP`. `shell/src/testserver.rs` is new, 136 lines: the loopback forwarder `resolve.rs`'s tests carried privately, now answering a content type beside the digest header and exposing `NAME` and `BODY`. `shell/src/resolve.rs` goes from 347 to 243 lines: the fixture is gone, `Outcome::Answered` carries `content_type: Option<String>`, and the row a3 grades reads it. `shell/src/lib.rs` gains `mod surface;` at :27, `#[cfg(test)] mod testserver;` at :28-29 and the export at :37. `tools/check-bundle-config.mjs` gains the cell `surface-csp-names-no-remote-origin`, which reads that constant against the same `CSP_SOURCES` set it applies to `app.security.csp`, a thirteenth self-test break, and a scratch copy of `shell/src`. `tools/shell-mutants.sh` gains two mutants and a header paragraph naming a9, a10 and the state read. | `cargo test -p browser-shell --locked` reads 37 passed, 0 failed, five of them `surface::tests::*`. `sh tools/shell-mutants.sh` reads PASS with the control at 37 of 37 and twelve mutants each moving exactly the rows named; the two new ones are `document-surface-serves-an-empty-policy` at 1 row and `the-surface-prints-a-state-it-did-not-grade` at 1 row. `cargo fmt --all --check` reads exit 0 over 0 lines and `cargo clippy --workspace --all-targets --locked -- -D warnings` reads exit 0 over 0 warning or error lines. Row a5 reads 98 lines of `cargo tree -p browser-shell --locked` with 0 matching tauri, wry or webkit. `node tools/check-bundle-config.mjs` reads PASS over 12 rows and `node tools/check-bundle-config.mjs self-test` reads PASS over 13 breaks. Row a14 reads green on all three of its reads: `the-binary-names-no-card-field` at 0 matching lines in `src-tauri/src` and 16 in the renderer, `surface-csp-names-no-remote-origin` inside the 12 rows above, and 0 `wry` entries in `src-tauri/Cargo.toml`. `sh tools/shell-render-local.sh` reads PASS over 8 rows, `sh tools/check-no-operator-name.sh` PASS over 4 rows, `sh tools/check-licensing.sh` PASS and `sh tools/check-version.sh` PASS. Logs at `$HOME/tmp/lucia-surface-test-20261218-run2.log`, `$HOME/tmp/lucia-shell-mutants-surface-20261218-run2.log`, `$HOME/tmp/bundle-config-selftest.log` and `$HOME/tmp/shell-render-local.log`, the last three started after every edit to `shell/src` and to `tools/shell-mutants.sh` was finished. |
+
+One pre-existing mutant grade was wrong and is corrected here rather than left as a stale number.
+The first run of this instrument reported `FAIL transport-becomes-answer` with a compile error at
+`shell/src/resolve.rs:111`: the mutant rewrites the `Err` branch of `Resolver::fetch` into an
+`Outcome::Answered`, and adding `content_type` to that variant left the substitution one field short.
+The mutant now names the field, and the grade moved from 3 rows to 4 because the new surface row
+`a_mesh_address_with_no_forwarder_listening_is_a_refusal_rather_than_an_empty_document` reads the same
+branch: with the mutant in place `serve` returns a body where nothing was listening, and the row
+requires a refusal. The re-run reads `ok transport-becomes-answer: 4 rows fail, each named`. The
+other three rows that read that branch are unchanged in their grade.
+
+The build went to the root partition rather than the external drive, and the read that decided it is
+in the same command as the claim. `df --output=source /mnt/cr8os-data` printed `/dev/sda1` and
+`df -B1 --output=avail` read 246,394,880 B there against 213,344,301,056 B on `/`, so `TMPDIR` was
+set to the root partition's own tmp directory for every run cited above. That is the ruling section
+7c of `~/.qoder/AGENTS.md` records: when the drive is the constraint, put the build on `/` and say
+so. The scratch under `/mnt/cr8os-data/tmp` is other lanes' and was left alone.
+
+What this commit does not change. `src-tauri/src/main.rs` still registers two commands and no
+protocol handler, so nothing calls `serve` yet and rows a9 and a10 are graded on the rule rather than
+on a running window; `ARCHITECTURE.md:27-29` and `docs/release-checklist.md` section 8 remain true as
+written and are corrected in the commit that lands the commands. Row a11 needs a tab list the binary
+holds, row a12 a grep over `src-tauri/src` for `initialization_script`, and a13's bundle half a
+`navigate` command that returns a state rather than `Ok(())`; none of the three is touched here. The
+tabs question section 3 left open is now answered from the vendored sources and recorded in section
+2's table: `Window::add_child` is `#[cfg(any(test, all(desktop, feature = "unstable")))]` at
+`tauri-2.13.1/src/window/mod.rs:1237`, so a tab inside one window would require enabling tauri's
+`unstable` feature, while `Manager::webview_windows` at `tauri-2.13.1/src/lib.rs:617` is ungated and
+gives `list_tabs` its read.
