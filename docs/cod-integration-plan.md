@@ -375,13 +375,17 @@ registers `/qns/records` and no route under `/cod`, so the statement still holds
 -
 The instrument half of that need is built, as of 2026-12-19: `tools/cod-live-read.sh`, run as
 `npm run cod:live`, in the shape `tools/qns-live-read.sh` holds — cells that agree, a count, a finding
-for the cell that does not, and no hostname, cip, domain, address or digest printed. It grades four
+for the cell that does not, and no hostname, cip, domain, address or digest printed. It grades five
 things: that the route answers and how many bytes it sent, that this crate parses what it sent, that
-the byte count the probe read equals the count the fetch wrote, and that a digest pin the caller
-carries is compared against those bytes. Two control cells keep those readings attributed: an
-unregistered path is compared against cell 1's own refusal, so a route that exists and refuses cannot
-be read as an absent route, and the fetched bytes are graded under a pin that is certainly wrong
-before the caller's pin is graded, so a passing pin is not read from an ungraded path. The gateway and
+the byte count the probe read equals the count the fetch wrote, that a digest pin the caller
+carries is compared against those bytes, and that `fetch_registry` itself fetches and parses the same
+gateway. Three control cells keep those readings attributed: an unregistered path is compared against
+cell 1's own refusal, so a route that exists and refuses cannot be read as an absent route; the
+fetched bytes are graded under a pin that is certainly wrong before the caller's pin is graded, so a
+passing pin is not read from an ungraded path; and the crate's reader is handed a URL whose host is
+not loopback and must refuse it, which is the refusal `Target::parse` makes before `to_socket_addrs`
+and before any connect, so the authority over which host this instrument may reach is the crate's own
+and not a shell pattern's copy of it. The gateway and
 the operator's digest remain the two needs this repository cannot supply, and a run against a node
 that serves no registry therefore reports the absent-route finding and names the cells it did not
 reach. It is not in `npm run check`, matching `parity:qns:live`.
@@ -426,6 +430,36 @@ tests read a server sending the header shape this one sends, since `parse_header
 status outside 200..300 as `Error::Transport` and honours `content-length`. A conductor resolution
 against the gateway would also need a share key the operator carries, which no file in either
 repository holds.
+
+The fourth re-read, on 2026-12-19T18:46Z, closes that gap. `crates/cod-client/examples/gateway-probe.rs`
+calls `fetch_registry` itself, and `tools/cod-live-read.sh` builds it beside `registry-probe` under
+`--features gateway` and runs it over the same URL. Both runs read exit 0. With no `COD_PIN` the
+instrument reads 7 cells agree with the gateway and 2 not reached and named; with the pin the caller
+carries it reads 8 agree and 1 not reached and named. The four run logs and the three mutants are at
+`~/tmp/lucia-gateway-probe-20261219T184509Z/`, host scratch outside the repository, which may be
+reclaimed. The digest is in neither log: a count of the 64-hex shape returns 0 on each file.
+
+Three cells are new. The first hands `fetch_registry` the gateway and reads what it fetched and
+parsed: 17 conductors and ring 17, with the pin `pass` under the digest the caller carries and
+`not-supplied` with no digest. The second compares the two probes over the same gateway, so the bytes
+`fetch_registry` fetched are the bytes curl wrote — 17 conductors and ring 17 from each. The third
+hands that reader a URL whose host is not loopback and requires the rule `not-loopback` with the pin
+`not-graded`, which is the refusal `Target::parse` makes before `to_socket_addrs` and before any
+connect, so the authority over which host this instrument may reach is the crate's own and not a
+shell pattern's copy of it.
+
+Three one-line mutants were run, each moving exactly the cell it names: one changing the control's
+required rule, one changing the agreement cell's required ring, one changing the reader's required
+parse. Each read 7 `ok` lines and one `FAIL` over 8 graded cells, exit 1. The third exposed a defect
+in the first version of the agreement cell rather than in the bar it grades: while that read sat
+inside the branch requiring a parse, a parse failure removed the cell from the tally, so the run
+printed fewer cells than the instrument had run and named nothing that was missing. The agreement
+read is now its own block gated on whether the reader produced any reading, with two named skip
+reasons, and all three mutants then read the same 8 graded.
+
+What no read here proves has narrowed to one item. The crate's rules are now read against the live
+service by the crate that owns them, and a conductor resolution still needs the share key the
+operator carries, which no file in either repository holds.
 
 The standing claim at the head of this section — that nothing serves `/cod/registry.json` over
 loopback on this host — no longer holds at this stamp. The two dated re-reads above are left exactly
@@ -500,7 +534,7 @@ a10 landed is what makes that absence visible rather than silent.
 | a19 | `tools/cod-rows-local.sh`: a read over the tracked paths with a control planting two files | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 | the Rust path's own rows | `cargo test -p browser-shell --locked` and the four mutants in `tools/shell-mutants.sh` | this machine |
-| the live read | `tools/cod-live-read.sh`, run as `npm run cod:live`: the route, the parse, the byte count the fetch wrote against the count the probe read, and the digest pin, with one control cell per reading | wherever the operator's gateway runs; not in `npm run check`, matching `parity:qns:live` |
+| the live read | `tools/cod-live-read.sh`, run as `npm run cod:live`: the route, the parse, the byte count the fetch wrote against the count the probe read, the digest pin, the reading `fetch_registry` itself makes of the gateway and the two probes' agreement over it, with three control cells — one per reading, and one handing the crate's reader a non-loopback URL | wherever the operator's gateway runs; not in `npm run check`, matching `parity:qns:live` |
 
 The a16 read requires the command's body to call `browser_shell::cod_outcome`, and `npm run
 test:codfront` is the chain that runs the example and the Node test. The four mutants are

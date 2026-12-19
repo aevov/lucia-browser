@@ -2135,3 +2135,127 @@ One item the task #46 section listed as owed is closed by this one, the CI read 
 stands: the derive tool's canonical source names a version-3 file that this crate refuses, and restating
 it at version 4 is the operator's repository's work rather than this one's. The read of the commit
 carrying this section is owed to the filing after it.
+
+## 2026-12-19 — the crate's own reader against the live gateway, and the CI read of `a0de98d` (task #47)
+
+Two reads. The first is the CI run of the commit the task #46 section pushed, which that section left
+owed to the filing after it. The second is the read the task #46 section named as the one no read there
+proved: that `fetch_registry` was called against the gateway. It is now called, by a committed example
+the instrument builds and runs.
+
+### The CI read of `a0de98d`
+
+Run 50524619470, attempt 1, event `push`, branch `main`, created 2026-12-19T18:37:10Z and updated
+18:41:12Z, reads `conclusion: success` over 11 jobs with 0 not `success`, a run of 4 minutes 2 seconds.
+`headSha` reads `a0de98db05ab876cccfe343e96c4c099eb29c628`, the commit `main` pointed at when the task
+#46 section pushed. The eleven job names are the set the previous sections tallied: the five matrix
+entries `default`, `io-uring`, `storage`, `engine-with-ring` and `cod-gateway`, each with its own `fmt`,
+`lint` and `test`, plus `browser shell mutation rows`, `card renderer against the payload`, `license
+boundary`, `one release version`, `what the published documents claim about the tree` and `tauri bundle
+(deb)`. That last job carries 16 steps and all 16 read `success`, the same tally the `0cf26a0` section
+filed for it.
+
+### What the instrument gained
+
+`crates/cod-client/examples/gateway-probe.rs` is new, 111 lines. It calls
+`cod_client::gateway::fetch_registry` and prints the line set `registry-probe` prints minus `bytes`,
+because `fetch_registry` returns a `Registry` and not the body, and a second fetch to recover the body
+would be a second copy of the framing rule in `crates/cod-client/src/gateway.rs`. Its `label()` match
+is exhaustive over the 19-variant `Error` enum at `crates/cod-client/src/lib.rs:32-71`, counted from the
+enum rather than assumed, so a variant added to `Error` fails this example and `registry-probe` at
+compile time instead of letting the two print different labels for one variant. One state differs from
+`registry-probe`'s: `not-graded`, for the four variants the reader can return before it holds a body. It
+prints no URL, conductor name, domain, address or digest, exits 0 once the reader produced an outcome
+and 2 when the URL argument is missing.
+
+`crates/cod-client/Cargo.toml` gained an `[[example]]` stanza with `required-features = ["gateway"]`.
+The measurement that decided it: with the stanza removed,
+`cargo clippy -p cod-client --all-targets --locked -- -D warnings` — the crate-scoped form of the
+command `.github/workflows/ci.yml:63` runs, and that command carries no features — exits 101 with E0432
+"unresolved import `cod_client::gateway`" and "could not compile `cod-client` (example
+"gateway-probe")". With the stanza restored the same command exits 0. The manifest was restored from a
+copy taken before the removal, and both reads of its sha256 match.
+
+`tools/cod-live-read.sh` grew from 205 to 296 lines. It builds both examples under `--features
+gateway`, requires each binary to exist before running it, and gained three cells: the reader's own
+fetch and parse, the two probes' agreement over the same gateway, and the non-loopback control. Its
+header now names a third half and a third control cell.
+
+### The runs
+
+Both against `127.0.0.1:47834`, with `cod-gateway.service` `active` and `enabled` and node pid 2912848
+holding the listener, read at 2026-12-19T18:52:36Z.
+
+| Run | Verdict as printed | Exit |
+| --- | --- | --- |
+| no `COD_PIN` | PASS cod live read: 7 cell(s) agree with the gateway, and 2 cell(s) not reached and named above | 0 |
+| `COD_PIN` carried | PASS cod live read: 8 cell(s) agree with the gateway, and 1 cell(s) not reached and named above | 0 |
+
+The crate's reader read 17 conductors and ring 17 in both runs, with the pin `pass` under the digest
+the caller carries and `not-supplied` with none. The agreement cell read 17 conductors and ring 17 from
+each probe, so the bytes `fetch_registry` fetched are the bytes curl wrote. The control read the rule
+`not-loopback` with the pin `not-graded`, which is the refusal `Target::parse` makes before
+`to_socket_addrs` and before any connect, cited at `crates/cod-client/src/gateway.rs:86-87`; the
+address it hands the reader is from the documentation-reserved TEST-NET-1 block already committed in
+`registry-probe.rs`, and it is not printed. The digest is in neither log: a count of the 64-hex shape
+returns 0 on each file. The four run logs and the three mutants are at
+`~/tmp/lucia-gateway-probe-20261219T184509Z/`, 61,966 B by `du -sb`, host scratch outside this
+repository and reclaimable; the commands above are the record and not the path.
+
+### Three mutants, and the defect the third one found
+
+Each mutant is one line of `tools/cod-live-read.sh`, each moved exactly the cell it names, and each read
+7 `ok` lines with one `FAIL` over 8 graded cells at exit 1: the control's required rule changed to
+`unsupported-url`, the agreement cell's required ring changed to `16`, and the reader's required parse
+changed to `fail`.
+
+The third exposed a defect in the instrument rather than in the bar it grades. While the agreement read
+sat inside the branch requiring a parse, a parse failure removed that cell from the tally: the run
+printed 1 of 7 graded and named no cell that was missing, so the verdict reported fewer cells than the
+instrument had run. The agreement read is now its own block gated on whether the reader produced any
+reading at all, with two named skip reasons, and all three mutants then read the same 8 graded. What
+this leaves for the next cell added here: a cell that can be skipped has to be its own block with a
+named skip reason, because a cell nested inside a branch that did not fire disappears from the count.
+
+### The documents
+
+`CONTRIBUTING.md` line 48 names the third half and the third control cell.
+`docs/cod-integration-plan.md` section 7 now describes the instrument as grading five things with three
+control cells, and carries a fourth dated re-read paragraph at 2026-12-19T18:46Z; the three earlier
+dated re-reads and the first-live-read paragraph above them are left exactly as written. Section 8's
+live-read row names the reading `fetch_registry` makes, the two probes' agreement and the three control
+cells.
+
+### The gates
+
+`npm run check` read exit 0 over 822 log lines, with 14 `PASS` lines and 0 `FAIL` lines. It ran on the
+tree carrying the example, the manifest stanza, the tool's three new cells and the fourth-re-read
+paragraph, but before the section-7 edit that restates the instrument as grading five things and before
+this section. No tool or source file reads `docs/cod-integration-plan.md`: a grep over `tools/`, `src/`
+and `crates/` finds the path only inside comments, so that edit cannot move a read the suite took. The
+other reads, taken before this section and re-taken on the tree as committed:
+`npm run test:names` at exit 0 with its 4 self-test breaks each tripping the row named for them,
+`npm run test:docs` at exit 0 with its nine rows each moving on the edit it refuses,
+`cargo fmt --all --check` at exit 0, `cargo test -p cod-client --locked --features gateway` at exit 0
+with 36 passed, `cargo clippy --workspace --all-targets --locked -- -D warnings` at exit 0 with 0
+warning or error lines, and `sh -n` on the tool at exit 0. The scratch is
+`~/tmp/lucia-task47-gates-20261219T1852Z/`, 57,963 B by `du -sb`.
+
+### The space
+
+`df --output=source /mnt/cr8os-data | tail -1` read `/dev/sda1` with 1,394,528,256 B available, and
+`df -B1 --output=source,avail,size,pcent /` read `/dev/nvme0n1p2` with 196,261,879,808 B available of
+502,392,610,816 B, 59% used, in the same command as the 2026-12-19T18:56:06Z stamp. The repository's
+git-ignored `target/` reads 2.4G after the builds here, against 2.3G before them. The two scratch
+directories are on `/` under `~/tmp`, which is where this host's cross-lane scratch lives, and together
+they read 119,929 B.
+
+### What no read here proves
+
+The crate's rules are now read against the live service by the crate that owns them, which is what task
+#46's section left open. A conductor resolution is still not proved: resolving one conductor to another
+needs the share key the operator carries, which no file in either repository holds. The gateway is not
+in this repository — no tracked path holds the script, the unit or the document — and no CI job reaches
+`127.0.0.1:47834`, so the eleven green jobs and the running unit remain two unrelated reads. The derive
+tool's canonical source still names a version-3 file this crate refuses. The read of the commit carrying
+this section is owed to the filing after it.

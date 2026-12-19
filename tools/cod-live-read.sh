@@ -4,20 +4,27 @@
 # `docs/cod-integration-plan.md` section 7 records what a live conductor read needs: a gateway the
 # operator starts, a digest the operator carries, and an instrument of the shape
 # `tools/qns-live-read.sh` holds — cells that agree, a count, and a finding for the cell that does not,
-# with no hostname printed. This is that instrument. The two halves it joins are the fetch, which curl
+# with no hostname printed. This is that instrument. The halves it joins are the fetch, which curl
 # does, and the rules, which `crates/cod-client/examples/registry-probe.rs` does: the probe reads a
-# document and prints rule labels and counts, and nothing else.
+# document and prints rule labels and counts, and nothing else. A third half calls
+# `cod_client::gateway::fetch_registry` itself, through
+# `crates/cod-client/examples/gateway-probe.rs`, so the loopback rule, the status rule and the
+# framing rule in `crates/cod-client/src/gateway.rs` are read against the live service by the crate
+# that owns them rather than by a shell pattern's copy of them.
 #
 # What it prints: status codes, byte counts, rule labels, pin states and counts. What it never prints:
 # the gateway URL, which may name a host; the document, which carries conductor identities; any `cip`,
 # domain, address or digest. The digest pin is a claim the operator carries and a log that held it would
 # hold the operator's release record, so only its state is read out.
 #
-# Two control cells carry the sensitivity. The first fetches a path that is certainly not registered and
+# Three control cells carry the sensitivity. The first fetches a path that is certainly not registered and
 # requires the same refusal, which separates "this gateway holds no /cod route" from "a /cod route
 # exists and is refusing this request"; without it a 400 would be read as the second and reported as a
 # defect in the document. The second re-reads the bytes with a pin that is certainly wrong and requires
-# `refused`, which separates "the pin passed" from "the pin was not graded at all".
+# `refused`, which separates "the pin passed" from "the pin was not graded at all". The third hands the
+# crate's reader a URL whose host is not loopback and requires `not-loopback` with the pin `not-graded`,
+# which separates "the crate's reader is the authority over which host this instrument may reach" from
+# "the instrument fetched with curl and the crate only parsed the result".
 #
 # A run with no pin grades the parse and not the verification. That is reported as a cell not reached
 # and named in the verdict, never as a pass, because section 3's ruling has the operator type the digest
@@ -52,13 +59,16 @@ if [ -z "${CARGO_TARGET_DIR:-}" ]; then
     echo "note: CARGO_TARGET_DIR was unset, so the probe compiles into $CARGO_TARGET_DIR"
 fi
 
-if ! cargo build -p cod-client --example registry-probe --locked >"$scratch/build.log" 2>&1; then
-    echo "FAIL the registry probe did not build:"
+if ! cargo build -p cod-client --example registry-probe --example gateway-probe --locked \
+    --features gateway >"$scratch/build.log" 2>&1; then
+    echo "FAIL the two probes did not build:"
     tail -12 "$scratch/build.log" | sed 's/^/       /'
     exit 1
 fi
 probe=$CARGO_TARGET_DIR/debug/examples/registry-probe
 [ -x "$probe" ] || { echo "FAIL $probe is missing after a build that reported success"; exit 1; }
+gwprobe=$CARGO_TARGET_DIR/debug/examples/gateway-probe
+[ -x "$gwprobe" ] || { echo "FAIL $gwprobe is missing after a build that reported success"; exit 1; }
 
 failures=0
 graded=0
@@ -191,6 +201,87 @@ process.stdout.write(createHash("sha256").update("the bytes this instrument did 
                 bad "the probe printed pin state $pin_state, which is not one of the states it documents" ;;
         esac
     fi
+fi
+
+# ── cell 4: this crate's own reader against the gateway ─────────────────────────────
+#
+# Cells 1 to 3 fetch with curl and hand the bytes to `registry-probe`, which reads a file and so
+# exercises neither the loopback rule nor the status rule nor the framing rule in
+# `crates/cod-client/src/gateway.rs`. This cell calls `fetch_registry` through `gateway-probe`, so
+# those rules are the crate's own and not a shell pattern's copy of them. The agreement read compares
+# the two probes over the same gateway: one fetched the bytes and one was handed the bytes curl
+# wrote, so a difference between their conductor counts or their ring is a difference the fetch made.
+
+gw_pin=""
+gw_parse=""
+gw_rule=""
+gw_conductors=""
+gw_ring=""
+gw_read=0
+if [ "$route_open" != 1 ]; then
+    skip "the crate's own reader is not reached: the route returned no bytes"
+else
+    if [ -n "$PIN" ]; then
+        "$gwprobe" "$GATEWAY/cod/registry.json" "$PIN" >"$scratch/gw.out" 2>"$scratch/gw.err"
+    else
+        "$gwprobe" "$GATEWAY/cod/registry.json" >"$scratch/gw.out" 2>"$scratch/gw.err"
+    fi
+    gw_rc=$?
+    if [ "$gw_rc" -ne 0 ]; then
+        bad "the crate's reader exited $gw_rc over the gateway, so it produced no reading"
+    else
+        gw_pin=$(sed -n 's/^pin\t\(.*\)$/\1/p' "$scratch/gw.out" | head -1)
+        gw_parse=$(sed -n 's/^parse\t\(.*\)$/\1/p' "$scratch/gw.out" | head -1)
+        gw_rule=$(sed -n 's/^rule\t\(.*\)$/\1/p' "$scratch/gw.out" | head -1)
+        gw_conductors=$(sed -n 's/^conductors\t\([0-9]*\)$/\1/p' "$scratch/gw.out" | head -1)
+        gw_ring=$(sed -n 's/^ring\t\([0-9]*\)$/\1/p' "$scratch/gw.out" | head -1)
+        gw_read=1
+        if [ "$gw_parse" = "pass" ]; then
+            ok "the crate's own reader fetched the gateway and parsed what it fetched: $gw_conductors conductor(s), ring $gw_ring, pin $gw_pin"
+        else
+            bad "the crate's own reader refused the gateway with $gw_rule, so no reading of it came from fetch_registry"
+        fi
+    fi
+fi
+
+# The agreement read is its own cell and not a branch inside the one above. A cell that could not be
+# reached is named and counted, which is what the verdict line reports; a cell nested inside a branch
+# that did not fire leaves the tally with fewer cells than the instrument ran and no reading naming
+# the one that is missing.
+
+if [ "$gw_read" != 1 ]; then
+    skip "the agreement read is not reached: the crate's own reader produced no reading"
+elif [ "$parsed" != 1 ] || [ "$gw_parse" != "pass" ]; then
+    skip "the agreement read is not reached: one of the two probes did not parse what it read"
+elif [ "$gw_conductors" = "$conductors" ] && [ "$gw_ring" = "$ring" ]; then
+    ok "the two probes agree over the same gateway, so the bytes fetch_registry fetched are the bytes curl wrote: $gw_conductors conductor(s) and ring $gw_ring from each"
+else
+    bad "the two probes disagree over the same gateway: the fetch read $gw_conductors conductor(s) and ring $gw_ring where curl's bytes read $conductors and $ring"
+fi
+
+# ── cell 4 control: the authority is the crate's, and it refuses before a socket opens ─
+#
+# curl would have sent this request. `fetch_registry` refuses a host that is not loopback inside
+# `Target::parse`, before `to_socket_addrs` and before any connect, which is the rule section 2 of
+# `docs/cod-integration-plan.md` cites at `crates/cod-client/src/gateway.rs:86-87` and the test
+# `a_remote_host_is_refused_when_the_url_is_parsed` grades. The address is from the
+# documentation-reserved TEST-NET-1 block, already committed in `registry-probe.rs`, and it is not
+# printed here. The pin is well-formed and is never compared, because the reader refused the URL
+# before it held any body; requiring `not-graded` for it is what shows that ordering.
+
+off_pin=$(node -e '
+const { randomBytes } = require("node:crypto");
+process.stdout.write(randomBytes(32).toString("hex"));
+')
+"$gwprobe" "http://192.0.2.1/cod/registry.json" "$off_pin" \
+    >"$scratch/gw-off.out" 2>"$scratch/gw-off.err"
+off_rc=$?
+off_rule=$(sed -n 's/^rule\t\(.*\)$/\1/p' "$scratch/gw-off.out" | head -1)
+off_pin_state=$(sed -n 's/^pin\t\(.*\)$/\1/p' "$scratch/gw-off.out" | head -1)
+if [ "$off_rc" -eq 0 ] && [ "$off_rule" = "not-loopback" ] && [ "$off_pin_state" = "not-graded" ]; then
+    ok "the crate's reader refused a non-loopback URL with the rule $off_rule and the pin $off_pin_state, so no socket opened and the authority over which host this instrument may reach is the crate's and not this shell's"
+else
+    bad "the crate's reader answered a non-loopback URL with exit $off_rc, rule $off_rule and pin $off_pin_state, so the authority is not the one section 2 of the plan names"
 fi
 
 if [ "$failures" -eq 0 ]; then

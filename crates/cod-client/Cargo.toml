@@ -15,3 +15,14 @@ hex = "0.4"
 [features]
 default = []
 gateway = []
+
+# `gateway-probe` calls `cod_client::gateway::fetch_registry`, and `pub mod gateway` at
+# `crates/cod-client/src/lib.rs:396-397` exists only under this feature, so the example needs this
+# stanza. Measured 2026-12-19 with the stanza removed: `cargo clippy -p cod-client --all-targets
+# --locked -- -D warnings`, the crate-scoped form of the command `.github/workflows/ci.yml:63` runs,
+# exits 101 with E0432 "unresolved import `cod_client::gateway`" and "could not compile `cod-client`
+# (example "gateway-probe")". With the stanza restored that command exits 0, and `--features gateway`
+# compiles the example.
+[[example]]
+name = "gateway-probe"
+required-features = ["gateway"]
