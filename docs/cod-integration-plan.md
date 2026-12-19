@@ -19,7 +19,7 @@ section 9 records what was read after the landing.
 
 ## 1. What the tree has today
 
-The conductor path is complete, exported and graded. `shell/src/cod.rs` is 631 lines and exports two
+The conductor path is complete, exported and graded. `shell/src/cod.rs` is 603 lines and exports two
 functions through `shell/src/lib.rs:34`:
 
 ```rust
@@ -185,7 +185,8 @@ which is a refusal the page cannot report. The reply is therefore built by `serd
 `cod-outcome-built-by-format` in `tools/shell-mutants.sh` makes that edit on purpose and grades the
 row that refuses it.
 
-`cip` is a conductor identifier, and its grammar is `cip-[a-z0-9]+` (PROTOCOLS.md section 5.4). It is
+`cip` is a conductor identifier, and its grammar is `cip-[a-z0-9]+(-[a-z0-9]+)*` (PROTOCOLS.md
+section 5.4, widened 2026-12-19; section 7 records the measurement that forced it). It is
 not a hostname and not an address. The repository already carries `cip` values of this shape in
 `crates/cod-client/testdata/coordinate-vectors.json`, whose header states they are made up, so a
 `cip` on a status row is the same class of value the tree already publishes. The page prints it.
@@ -261,12 +262,13 @@ about a similar one. The row that grades it is
 key set of all three variants and then reads three `Error` values whose rendered text carries a quote,
 so the escaping claim has a control and not only an assertion.
 
-`shell/examples/cod_json.rs` is new, 241 lines. It binds an ephemeral loopback port as `shell/src/cod.rs`'s
+`shell/examples/cod_json.rs` is new, 227 lines. It binds an ephemeral loopback port as `shell/src/cod.rs`'s
 own listener does, serves a registry built from `crates/cod-client/testdata/coordinate-vectors.json`
 under that file's digest, and prints the JSON the command would return for keys the file carries. It
 mirrors that module's `#[cfg(test)]` builders rather than calling them, because an example cannot read
-a test module, and it substitutes each file `cip` into the registry grammar `^cip-[a-z0-9]+$` so the
-document parses. Every digest is computed over the bytes served at run time, so no digest literal is
+a test module. The file's `cip` values enter the document as written: section 5.4's grammar admits a
+hyphen inside the suffix, so the substitution this paragraph carried before 2026-12-19 is gone. Every
+digest is computed over the bytes served at run time, so no digest literal is
 committed and row a19's read stays at 0. It runs the same two calls the command runs, in the same
 order. It needs no operator registry, no gateway the operator starts and no webkit headers, so it runs
 on this machine in the position `shell/examples/outcome_json.rs` holds for row a13.
@@ -371,21 +373,44 @@ finding for the cell that does not, with no hostname printed. Row a13's instrume
 table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
 registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
 
-The rule that refuses the operator's document, measured on 2026-12-19 with
+The rule that refused the operator's document, measured on 2026-12-19 with
 `cargo run -p cod-client --example registry-probe --locked -- <document>` over the document the
-operator's tooling derives. It is refused with `BadCip`: section 5.4 of PROTOCOLS.md states the
+operator's tooling derives. It was refused with `BadCip`: section 5.4 of PROTOCOLS.md then stated the
 grammar as `^cip-[a-z0-9]+$` and the derived document's `cip` suffixes carry a hyphen. The same
 document, with those characters removed from each suffix and the same substitution applied to
 `ring` and to `kvDegraded`'s keys, parses with every other rule section 5.4 states satisfied —
 version, coordinate, a non-empty row set, unique `cip` and `qpid`, non-zero weights, `ring` a
-permutation of the `cip` set, and `kvDegraded` naming only rows that exist. So the grammar is the
-one rule between this tree and a document it can read, and the choice it forces is not this
+permutation of the `cip` set, and `kvDegraded` naming only rows that exist. So the grammar was the
+one rule between this tree and a document it can read, and the choice it forced was not this
 repository's: widen section 5.4 and the crate's `is_valid_cip`, or derive `cip` values inside it.
-Widening is not free here, because section 5.6's substitution exists only while the committed
-fixture's own `cip` values sit outside the grammar, and the row that requires `BadCip` naming
-`cip-parity-a` would have to be re-pointed at a refusal that still occurs. The probe prints rule
-labels and counts and no conductor name, domain, address or digest, so it reads on a host that holds
-the document without putting an identity into a log.
+
+That choice is taken, and the widening landed 2026-12-19. Section 5.4 now states
+`^cip-[a-z0-9]+(-[a-z0-9]+)*` — one or more alphanumeric segments joined by single hyphens — and
+`is_valid_cip` in `crates/cod-client/src/lib.rs` enforces it. The second branch is not this
+repository's work: the tool that derives `cip` values lives in the operator's checkout, and changing
+it would put a rule about the operator's identifiers into a tree that reads them. Four reads decided
+it. Section 5.4 stated the narrow grammar with no reason for the hyphen's absence. The repository's
+own coordinate fixture carries seven cips with an internal hyphen, and section 5.6 had to substitute
+them to build a document at all, so the grammar refused identifiers this tree publishes. `tools/parity-js.mjs`
+treats a `cip` as an opaque hash input and validates no grammar, so widening cannot move the read
+section 5.5 grades. And all six `BadCip` rows in `crates/cod-client/src/tests.rs` still refuse under
+a segment grammar, so the widening removes no rule the crate stated before.
+
+What the widening costs is recorded rather than hidden. Section 5.6's substitution existed only while
+the committed fixture's own `cip` values sat outside the grammar, so `registry_cip` is gone from both
+`shell/src/cod.rs` and `shell/examples/cod_json.rs`, and the row that required `BadCip` naming
+`cip-parity-a` is re-pointed at `a_document_built_from_the_file_cips_resolves_without_substitution`:
+a document built from the file's cips with nothing removed parses, and the key homes on a cip the
+file carries. That row fails when the grammar is narrowed again, which is the read the old row could
+not give. The boundary of the widened grammar is `cod-client`'s own row
+`a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, which requires
+`cip-a--b`, `cip-a-`, `cip--a` and `cip-a-b-` to be refused while `cip-parity-a` parses. Planting the
+narrow grammar over the widened `is_valid_cip` fails exactly that one row and moves no other, which
+is the read that separates it from a row that merely passes. `tools/cod-front-test.mjs` carries a
+copy of the grammar and cell 8 of `tools/cod-front-local.sh` narrows it in a scratch copy, requiring
+`a_resolved_case_carries_a_conductor_identifier_in_the_registry_grammar` to fail alone. The probe
+prints rule labels and counts and no conductor name, domain, address or digest, so it reads on a host
+that holds the document without putting an identity into a log.
 
 A signing key, and any claim above `digest`. The ruling in PROTOCOLS.md section 6.1 leaves identity
 with the operator's node, so the best grade this tree can produce for a resolved conductor is `digest`
@@ -447,9 +472,22 @@ over the JSON `shell/examples/cod_json.rs` emits, which runs the same two calls 
 runs. A renderer that prints the wrong word or the wrong colour fails a row there. Whether the row is
 legible on screen is read by no instrument in this repository, and no row in section 6 claims it is.
 
+The grammar widening landed 2026-12-19 over nine paths, plus the row in `WORKLOG.md` that records it.
+Five changed in code and four in documents: `crates/cod-client/src/lib.rs` states the widened grammar
+in its `BadCip` doc comment and in `Error`'s `Display` arm, and `is_valid_cip` splits the suffix on
+hyphens and requires every segment to be non-empty and alphanumeric; `crates/cod-client/src/tests.rs`
+gains `a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`; `shell/src/cod.rs`
+loses `registry_cip`, `verbatim_row` and `verbatim_rows` and re-points the row that graded the
+refusal; `shell/examples/cod_json.rs` loses its copy of `registry_cip`; `tools/cod-front-test.mjs`
+widens `CIP_GRAMMAR`; and `tools/cod-front-local.sh` gains cell 8 and reads the rows from the scratch
+copy so that cell edits a copy of the grammar rather than the tracked file. `PROTOCOLS.md` sections
+5.4 and 5.6, `docs/browser-shell-plan.md` row a4 and this file record the change. The example's
+payload grew from 1637 to 1645 bytes because the cips it emits are the file's own and carry a hyphen
+each; the figure in `WORKLOG.md` that reads 1637 is a dated record and stays as written.
+
 | Read | Figure | Where it runs |
 | --- | --- | --- |
-| `tools/cod-front-local.sh` | PASS: 11 rows on the control, and the four breaks move 1, 1, 2 and 3 rows each | this machine |
+| `tools/cod-front-local.sh` | PASS: 11 rows on the control, and the five breaks move 1, 1, 2, 3 and 1 rows each | this machine |
 | `tools/cod-front-test.mjs` | 11 rows: four parse the reply and grade what the command returned, two read it through `src/render/cod.js` alone, two read both, and three read neither | run by the gate above |
 | `tools/cod-rows-local.sh` | PASS over 42 reads and exit 0: 7 for a15, 7 for a17, 21 for a18, 7 for a19 | this machine |
 | `cargo test -p browser-shell --locked` | 46 passed, 0 failed | this machine |
@@ -459,7 +497,7 @@ legible on screen is read by no instrument in this repository, and no row in sec
 | `tools/nav-front-local.sh` | PASS over 10 rows | this machine |
 | `node tools/check-bundle-config.mjs` | PASS over 13 rows, and its self-test PASS over 16 breaks | this machine |
 | `sh tools/check-no-operator-name.sh` | PASS over 4 rows | this machine |
-| `cargo test --workspace --locked` | 183 passed, 0 failed over 14 `test result:` lines | this machine |
+| `cargo test --workspace --locked` | 184 passed, 0 failed over 14 `test result:` lines | this machine |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 lines matching `^warning` or `^error` | this machine |
 | `cargo check --manifest-path src-tauri/Cargo.toml` | finished in 1m 47s with no warning line | this machine |
 | `cargo fmt --all --check` | exit 0 | this machine |

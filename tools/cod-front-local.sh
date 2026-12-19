@@ -20,8 +20,9 @@
 # another reason would report the same 0 and prove nothing.
 #
 # Cell 3 builds `shell/examples/cod_json.rs` once in a scratch copy of the workspace and runs
-# `tools/cod-front-test.mjs` over its stdout, requiring every row green. The four breaks after it edit
-# `src/render/cod.js` only, so the emit cell 3 built serves all of them and nothing here compiles
+# `tools/cod-front-test.mjs` over its stdout, requiring every row green. The five breaks after it edit
+# the copy in that scratch directory: four edit `src/render/cod.js` and one edits the grammar constant
+# in `tools/cod-front-test.mjs`, so the emit cell 3 built serves all of them and nothing here compiles
 # twice. The Rust path is not broken in this gate: `tools/shell-mutants.sh` already breaks it four
 # ways, two of them with the serialiser `cod_outcome` adds, and a second instrument breaking the same
 # two edits would grade the same defect twice.
@@ -132,9 +133,10 @@ emit() {
 }
 
 # run_test <label> — grade the renderer under $work against the emit, keeping the run's output in a
-# file named for the label.
+# file named for the label. The rows themselves are read from $work and not from $REPO, so the break
+# in cell 8 edits a copy of the grammar and not the file this repository tracks.
 run_test() {
-    ( cd "$REPO" && node tools/cod-front-test.mjs \
+    ( cd "$REPO" && node "$work/tools/cod-front-test.mjs" \
         "$work/src/render/cod.js" "$scratch/payload.json" "$scratch/payload.err" ) \
         >"$scratch/$1.out" 2>&1
 }
@@ -269,6 +271,23 @@ if apply_edit "$work/src/render/cod.js" \
         the_output_row_is_coloured_refused_only_for_a_refusal
 else
     echo "FAIL the-renderer-refuses-a-family-the-command-sent: the substitution did not apply to src/render/cod.js"
+    fail=1
+fi
+
+restore_renderer
+
+# Cell 8 — the test script's copy of the cip grammar refuses a hyphen inside the suffix. The payload
+# this run emitted carries eight resolved cases whose cips are the vectors file's own, `cip-parity-a`
+# and the rest, so the narrowed grammar refuses all eight and the row that grades the grammar moves
+# alone. This is the read that fails when section 5.4's grammar and the front-end's copy of it are
+# edited apart: the crate admits a hyphen, the command emits one, and the front-end refuses it.
+if apply_edit "$work/tools/cod-front-test.mjs" \
+    'const CIP_GRAMMAR = /^cip-[a-z0-9]+(-[a-z0-9]+)*$/;' \
+    'const CIP_GRAMMAR = /^cip-[a-z0-9]+$/;'; then
+    grade_break the-test-script-s-cip-grammar-refuses-a-hyphen 1 \
+        a_resolved_case_carries_a_conductor_identifier_in_the_registry_grammar
+else
+    echo "FAIL the-test-script-s-cip-grammar-refuses-a-hyphen: the substitution did not apply to tools/cod-front-test.mjs"
     fail=1
 fi
 

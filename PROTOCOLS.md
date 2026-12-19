@@ -97,7 +97,8 @@ filters nothing.
 Row data arrives as a versioned JSON document. `Registry::from_json` refuses a
 document that is not version 4, that omits `coordinate` or names a different
 scheme, that declares no rows, that repeats a `cip` or a `qpid`, that gives a row
-zero weight, that carries a `cip` outside `cip-[a-z0-9]+` or a `qpid` outside
+zero weight, that carries a `cip` outside `cip-[a-z0-9]+(-[a-z0-9]+)*` — one or
+more alphanumeric segments joined by single hyphens — or a `qpid` outside
 `QPID-<digits>`, whose `ring` (when present) is not a permutation of the `cip`
 set, or whose `kvDegraded` names a `cip` no row holds.
 `Registry::from_json_verified` additionally refuses a document whose sha256 does
@@ -138,15 +139,19 @@ rules are added, and both are the community edition's:
 
 Six rows grade this, and their inputs are the file §5.5 grades, read from
 `crates/cod-client/testdata/coordinate-vectors.json` at test time rather than copied
-into the module. One finding came out of that: the file's `cip` values are coordinate
-inputs, not registry addresses. The grammar in §5.4 is `^cip-[a-z0-9]+$`, and
-`cip-parity-a` carries a hyphen inside the suffix, so every document built from the
-file's rows verbatim was refused with `BadCip` on the first row. The documents under
-test therefore carry each file `cip` with the characters the grammar refuses removed
-from the suffix, and one row grades that refusal by serving the file's cips verbatim
-and requiring `BadCip` naming `cip-parity-a`. The substitution does not touch what
-these rows claim: every home is computed over the same substituted cips, and the
-coordinate's score table is §5.5's read, not this one.
+into the module. The file's `cip` values enter a document exactly as the file writes
+them: §5.4's grammar admits a hyphen inside the suffix, so `cip-parity-a` is a
+registry address this crate reads. It was not before 2026-12-19, when §5.4 stated
+`^cip-[a-z0-9]+$` and every document built from the file's rows verbatim was refused
+with `BadCip` on the first row, so the documents under test carried each file `cip`
+with the characters the grammar refuses removed from the suffix. One row builds a
+document from the file's cips with nothing removed, requires the key to resolve to a
+cip the file carries, and fails if §5.4's grammar is narrowed again to refuse a
+hyphen. The boundary of the grammar is `cod-client`'s own row
+`a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, which
+requires `cip-a--b`, `cip-a-`, `cip--a` and `cip-a-b-` to be refused while
+`cip-parity-a` parses. The coordinate's score table is §5.5's read and not this one:
+every home here is computed over the file's own cips.
 
 The home each key resolves to is computed independently of `Registry::resolve`, from
 `cod_client::hrw` and `slot_count` over the file's own rows and keys, with ties

@@ -506,6 +506,38 @@ fn a_bad_row_set_is_refused() {
     }
 }
 
+/// A hyphen inside the suffix, which section 5.4 now admits. The row that parses is
+/// the control for the refusals below: the same document with one doubled, one trailing
+/// and one leading hyphen in the suffix, each of which still names `BadCip`. Without the
+/// control the four refusals could be read as the rule refusing every hyphen, which the
+/// first half of this test shows it does not.
+#[test]
+fn a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused() {
+    let parseable = registry_json(
+        &row_json("cip-parity-a", "QPID-1", 1).replace("cip-parity-a.example", "a.example"),
+        "",
+    )
+    .replace(
+        r#""ring": ["cip-a", "cip-b", "cip-c", "cip-d", "cip-e"]"#,
+        r#""ring": ["cip-parity-a"]"#,
+    );
+    let reg = Registry::from_json(&parseable).expect("a hyphenated cip parses");
+    assert_eq!(reg.conductors.len(), 1);
+    let owner = reg.resolve("share-0").expect("the one row holds every key");
+    assert_eq!(owner.cip, "cip-parity-a");
+    assert_eq!(owner.qpid, "QPID-1");
+
+    for bad in ["cip-a--b", "cip-a-", "cip--a", "cip-a-b-"] {
+        let row = row_json(bad, "QPID-1", 1).replace(&format!("{bad}.example"), "a.example");
+        let err =
+            Registry::from_json(&registry_json(&row, "")).expect_err(&format!("accepted: {bad}"));
+        assert!(
+            matches!(&err, Error::BadCip(c) if c == bad),
+            "{bad}: got {err}"
+        );
+    }
+}
+
 #[test]
 fn malformed_json_is_reported_not_panicked() {
     let no_conductors = String::from(r#"{"version":4}"#);

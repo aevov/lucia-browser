@@ -59,33 +59,19 @@ struct Vectors {
     keys: Vec<String>,
 }
 
-/// The file's `cip` values are coordinate inputs and not registry addresses: the grammar
-/// `Registry::from_json` enforces is `^cip-[a-z0-9]+$`, and `cip-parity-a` carries a hyphen
-/// inside the suffix, so a document holding the file's cips verbatim is refused with `BadCip`.
-/// The substitution is the same one `shell/src/cod.rs`'s test module makes, and it leaves the
-/// coordinate's own grading to `tools/parity-local.sh`.
-fn registry_cip(cip: &str) -> String {
-    let rest = cip
-        .strip_prefix("cip-")
-        .expect("the vectors file's cips carry the cip- prefix");
-    let mut out = String::from("cip-");
-    for b in rest.bytes() {
-        if b.is_ascii_lowercase() || b.is_ascii_digit() {
-            out.push(b as char);
-        }
-    }
-    out
-}
-
 /// A registry document in the shape `Registry::from_json` reads: the version this crate parses,
 /// the published coordinate, one conductor per row above weight 0, and `kvDegraded` keyed by
-/// `cip`. A document holding the file's weight-0 row is refused, so that row is not here.
+/// `cip`. A document holding the file's weight-0 row is refused, so that row is not here. The
+/// file's `cip` values enter it as written: section 5.4's grammar admits a hyphen inside the
+/// suffix, so `cip-parity-a` is a registry address this crate reads. Before 2026-12-19 the
+/// grammar was `^cip-[a-z0-9]+$` and this example carried a substitution that removed the
+/// hyphen; that function is gone with the grammar.
 fn registry_doc(rows: &[FileRow], degraded: &[String]) -> String {
     let live: Vec<&FileRow> = rows.iter().filter(|r| r.weight > 0).collect();
     let conductors: Vec<serde_json::Value> = live
         .iter()
         .map(|r| {
-            let cip = registry_cip(&r.cip);
+            let cip = &r.cip;
             serde_json::json!({
                 "name": cip,
                 "qpid": r.qpid,
@@ -189,7 +175,7 @@ fn main() {
         .rows
         .iter()
         .filter(|r| r.weight > 0)
-        .map(|r| registry_cip(&r.cip))
+        .map(|r| r.cip.clone())
         .collect();
     let all_down = Served::new(registry_doc(&vectors.rows, &degraded));
     let wrong_pin = cod_client::sha256_hex(b"the bytes this example did not serve");

@@ -168,10 +168,10 @@ that exits 0.
   come from the proxy rules already in `qns-client`, not from new numbers.
 - a4 — a COD key resolves to a conductor URL through a digest-pinned registry, and a
   substituted registry is refused by digest. Graded with the same vectors
-  `tools/parity-local.sh` uses. Landed as `shell/src/cod.rs`: the vectors file's
-  `cip` values are refused by the registry grammar `^cip-[a-z0-9]+$`, so the
-  documents under test carry each one with the characters the grammar refuses removed
-  from the suffix, which `PROTOCOLS.md` section 5.6 records and one row grades.
+  `tools/parity-local.sh` uses. Landed as `shell/src/cod.rs`: as of 2026-12-19 the
+  registry grammar `^cip-[a-z0-9]+(-[a-z0-9]+)*$` admits the vectors file's cips as
+  written, `PROTOCOLS.md` section 5.6 records the change and one row builds a
+  document from them with nothing removed.
 - a5 — `cargo tree -p browser-shell` contains no `tauri`, `wry` or `webkit` entry.
   Fails when the split in section 3 is undone.
 - a6 — the bundle compiles in CI, and the front-end's card renderer is graded by a

@@ -40,7 +40,7 @@ pub enum Error {
     UnsupportedVersion { found: u64 },
     /// `conductors` was empty.
     NoConductors,
-    /// A `cip` did not match `^cip-[a-z0-9]+$`.
+    /// A `cip` did not match `^cip-[a-z0-9]+(-[a-z0-9]+)*$`.
     BadCip(String),
     /// A `qpid` did not match `^QPID-[0-9]+$`.
     BadQpid(String),
@@ -84,7 +84,10 @@ impl fmt::Display for Error {
                 "registry version is {found}; this client implements version {REGISTRY_VERSION}"
             ),
             Error::NoConductors => write!(f, "registry carries no conductors"),
-            Error::BadCip(c) => write!(f, "cip {c:?} does not match ^cip-[a-z0-9]+$"),
+            Error::BadCip(c) => write!(
+                f,
+                "cip {c:?} does not match ^cip-[a-z0-9]+(-[a-z0-9]+)*$"
+            ),
             Error::BadQpid(q) => write!(f, "qpid {q:?} does not match ^QPID-[0-9]+$"),
             Error::ZeroWeight(c) => write!(f, "conductor {c:?} declares weight 0"),
             Error::DuplicateCip(c) => write!(f, "two conductors share cip {c:?}"),
@@ -275,12 +278,16 @@ impl Registry {
     }
 }
 
+// PROTOCOLS.md section 5.4 publishes this grammar: single hyphens between alphanumeric segments.
 fn is_valid_cip(cip: &str) -> bool {
     cip.strip_prefix("cip-").is_some_and(|rest| {
         !rest.is_empty()
-            && rest
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && rest.split('-').all(|seg| {
+                !seg.is_empty()
+                    && seg
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
     })
 }
 

@@ -123,8 +123,7 @@ mod tests {
         weight: u32,
     }
 
-    /// One row as it enters a registry document: the file's `qpid` and `weight`, and a
-    /// `cip` in the form the registry grammar accepts. See [`registry_cip`].
+    /// One row as it enters a registry document: the file's `qpid`, `cip` and `weight`.
     #[derive(Debug, Clone)]
     struct Row {
         qpid: String,
@@ -147,46 +146,22 @@ mod tests {
         names: Vec<String>,
     }
 
-    /// The file's `cip` values are coordinate inputs, not registry addresses: the
-    /// grammar `Registry::from_json` enforces is `^cip-[a-z0-9]+$`, and `cip-parity-a`
-    /// carries a hyphen inside the suffix, so it is refused with `BadCip`. Measured
-    /// 2026-12-15, every row this module tried to serve was refused on that first row.
-    ///
-    /// So the documents under test carry each file `cip` with the characters the
-    /// grammar refuses removed from the suffix, and the row that reads the file's cips
-    /// verbatim grades that refusal rather than assuming it away. The coordinate is
-    /// unaffected by the substitution in the sense that matters here: every home in
-    /// these rows is computed over the same substituted cips, so what is graded is the
-    /// path from a key to a conductor URL and not the score table, which
-    /// `tools/parity-local.sh` grades.
-    fn registry_cip(cip: &str) -> String {
-        let rest = cip
-            .strip_prefix("cip-")
-            .expect("the vectors file's cips carry the cip- prefix");
-        let mut out = String::from("cip-");
-        for b in rest.bytes() {
-            if b.is_ascii_lowercase() || b.is_ascii_digit() {
-                out.push(b as char);
-            }
-        }
-        out
-    }
-
     fn vectors() -> Vectors {
         let src = std::fs::read_to_string(VECTORS)
             .unwrap_or_else(|e| panic!("cannot read {VECTORS}: {e}"));
         serde_json::from_str(&src).expect("the vectors file is the shape this module reads")
     }
 
+    /// The file's `cip` values enter a registry document exactly as the file writes them.
+    /// Section 5.4's grammar admits a hyphen inside the suffix, so `cip-parity-a` is a
+    /// registry address the crate reads. It was not before 2026-12-19: the grammar then was
+    /// `^cip-[a-z0-9]+$`, every document built from these rows was refused with `BadCip` on
+    /// the first row, and the documents under test carried each `cip` with the characters the
+    /// grammar refuses removed from the suffix. What the removal does not change is what
+    /// these rows claim: every home is computed over the file's own cips, so what is graded
+    /// is the path from a key to a conductor URL and not the score table, which
+    /// `tools/parity-local.sh` grades.
     fn document_row(row: &FileRow) -> Row {
-        Row {
-            qpid: row.qpid.clone(),
-            cip: registry_cip(&row.cip),
-            weight: row.weight,
-        }
-    }
-
-    fn verbatim_row(row: &FileRow) -> Row {
         Row {
             qpid: row.qpid.clone(),
             cip: row.cip.clone(),
@@ -195,7 +170,7 @@ mod tests {
     }
 
     impl Vectors {
-        /// Every row of the file, with each `cip` in the registry grammar.
+        /// Every row of the file.
         fn all_rows(&self) -> Vec<Row> {
             self.rows.iter().map(document_row).collect()
         }
@@ -206,16 +181,6 @@ mod tests {
         fn document_rows(&self) -> Vec<Row> {
             self.all_rows()
                 .into_iter()
-                .filter(|r| r.weight > 0)
-                .collect()
-        }
-
-        /// The file's rows with their cips verbatim, at a weight above 0, for the row
-        /// that grades the grammar refusal.
-        fn verbatim_rows(&self) -> Vec<Row> {
-            self.rows
-                .iter()
-                .map(verbatim_row)
                 .filter(|r| r.weight > 0)
                 .collect()
         }
@@ -392,7 +357,7 @@ mod tests {
     }
 
     /// a4 — the digest. One key, one pin, and two documents differing in a single
-    /// weight. The substituted document parses on its own, so the digest is the only
+    /// weight. The second document parses on its own, so the digest is the only
     /// thing that refuses it.
     #[test]
     fn a_substituted_registry_is_refused_by_its_digest() {
@@ -504,7 +469,7 @@ mod tests {
             CodOutcome::Refused(Error::ZeroWeight(cip)) => {
                 assert_eq!(
                     cip,
-                    registry_cip(vectors.zero_weight_cip()),
+                    vectors.zero_weight_cip(),
                     "the refusal names the row the vectors file carries at weight 0"
                 );
             }
@@ -520,36 +485,43 @@ mod tests {
         );
     }
 
-    /// a4 — the cip grammar. The file's cips are coordinate inputs and `cip-parity-a`
-    /// is not a registry address: the grammar refuses the hyphen in the suffix. This
-    /// row grades that refusal, so the substitution `registry_cip` makes is shown to be
-    /// required rather than cosmetic. The control is the document built from the same
-    /// rows with the grammar-satisfying cips, which parses.
+    /// a4 — the cip grammar, read over the file's own bytes. A document built from the
+    /// vectors file's cips with nothing removed from them parses, and the key homes on a
+    /// cip the file carries. That is the read which fails if section 5.4's grammar is
+    /// narrowed back to one that refuses a hyphen inside the suffix: the document would then
+    /// be refused with `BadCip` on its first row and the outcome below would be a refusal
+    /// rather than a home. The grammar's own boundary is `cod_client`'s row
+    /// `a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, which
+    /// requires `cip-a--b` and `cip-a-` to be refused while `cip-parity-a` parses.
     #[test]
-    fn a_document_using_the_file_cips_verbatim_is_refused_for_the_cip_grammar() {
+    fn a_document_built_from_the_file_cips_resolves_without_substitution() {
         let vectors = vectors();
-        let verbatim = vectors.verbatim_rows();
-        assert_ne!(
-            verbatim[0].cip,
-            registry_cip(&verbatim[0].cip),
-            "the substitution changes the value, so the refusal below is about the file's bytes"
+        let rows = vectors.document_rows();
+        let file_cips: Vec<&str> = vectors.rows.iter().map(|r| r.cip.as_str()).collect();
+        assert!(
+            rows.iter().all(|r| file_cips.contains(&r.cip.as_str())),
+            "every cip in the document is bytes the file carries"
         );
-        let served = Served::new(registry_doc(&verbatim, &[]));
+        assert_eq!(
+            rows.len(),
+            file_cips.len() - 1,
+            "the document carries every row but the file's weight-0 one"
+        );
+        let served = Served::new(registry_doc(&rows, &[]));
         match resolve_conductor(&served.url(), &served.pin(), &vectors.keys[KEY_INDEX]) {
-            CodOutcome::Refused(Error::BadCip(cip)) => {
+            CodOutcome::Resolved { cip, cod_url } => {
+                assert!(
+                    rows.iter().any(|r| r.cip == cip),
+                    "the home {cip} is a cip the file carries"
+                );
                 assert_eq!(
-                    cip, vectors.rows[0].cip,
-                    "the refusal names the cip the file carries"
+                    cod_url,
+                    Some(format!("{CODE_ENTRY}/{cip}")),
+                    "the URL is the registry's codEntry in front of the home"
                 );
             }
-            other => panic!("the file's cips were not refused by the grammar: {other:?}"),
+            other => panic!("the file's cips were not admitted by the grammar: {other:?}"),
         }
-
-        let substituted = registry_doc(&vectors.document_rows(), &[]);
-        assert!(
-            Registry::from_json(&substituted).is_ok(),
-            "the same rows with cips the grammar accepts parse"
-        );
     }
 
     /// a16 — the string a bundle command returns. Three fields and three family values, over

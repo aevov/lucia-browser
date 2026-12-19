@@ -1535,3 +1535,122 @@ on an unreadable register, `no-machine-path-in-shipped-source` on a machine path
 `no-confidential-name-in-tracked-paths` on a register entry in a tracked path, and
 `no-name-list-committed-here` on a register copy. This gate is in no CI job and in no local chain,
 which is why the claim it proves had been left as a statement.
+
+## 2026-12-19 — the cip grammar widened, and the CI read of `b41d75a` (task #42)
+
+Task #39 measured the rule that stood between this tree and a registry document the operator's
+tooling derives, and section 7 of `docs/cod-integration-plan.md` recorded the choice that measurement
+forced: widen section 5.4 and the crate's `is_valid_cip`, or derive `cip` values inside the narrow
+grammar. The second branch lives in the operator's checkout and not in this repository, so the
+widening is the branch this tree can execute. It landed here.
+
+### What changed
+
+Ten paths, this row the eleventh.
+
+- `crates/cod-client/src/lib.rs` goes from 393 to 400 lines. `Error::BadCip`'s doc comment and its
+  `Display` arm name `^cip-[a-z0-9]+(-[a-z0-9]+)*$`, and `is_valid_cip` splits the suffix on hyphens
+  and requires every segment to be non-empty with every byte of it ASCII lowercase or a digit. So
+  `cip-a--b`, `cip-a-`, `cip--a` and `cip-a-b-` refuse and `cip-parity-a` parses.
+- `crates/cod-client/src/tests.rs` goes from 585 to 617 lines: one row,
+  `a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, which builds a
+  single-row document carrying `cip-parity-a` and a `ring` of one, requires it to parse and
+  `share-0` to resolve to that cip, then requires the four ambiguous spellings above to refuse with
+  `BadCip` naming the spelling. The six existing `BadCip` rows are unchanged and still refuse, which
+  is the read showing the widening removes no rule the crate stated before.
+- `shell/src/cod.rs` goes from 631 to 603 lines: `registry_cip`, `verbatim_row` and `verbatim_rows`
+  are gone, `document_row` clones the file's `cip`, and the row
+  `a_document_using_the_file_cips_verbatim_is_refused_for_the_cip_grammar` is re-pointed as
+  `a_document_built_from_the_file_cips_resolves_without_substitution`. The new row requires every cip
+  in the document to be bytes the file carries, requires the row count to be the file's rows minus
+  its weight-0 one, and requires the key to resolve to a cip the file carries. It fails when the
+  grammar is narrowed again. The old row could not: it passed only while the grammar refused a
+  hyphen, so a narrowing that restored its premise would have left it green.
+- `shell/examples/cod_json.rs` goes from 241 to 227 lines: its copy of `registry_cip` is gone and the
+  degraded list clones the file's cip.
+- `tools/cod-front-test.mjs` goes from 340 to 342 lines: `CIP_GRAMMAR` takes the widened pattern. Its
+  own comment states the constant is the grammar `Registry::from_json` enforces, so leaving it narrow
+  would have the front-end refuse a cip the crate emits.
+- `tools/cod-front-local.sh` goes from 281 to 300 lines: `run_test` reads the rows from `$work` and
+  not from `$REPO`, so a break can edit the grammar constant, and cell 8 narrows `CIP_GRAMMAR` in the
+  scratch copy and requires
+  `a_resolved_case_carries_a_conductor_identifier_in_the_registry_grammar` to fail alone. Without the
+  `run_test` change that cell would have edited a copy nothing read, and the gate would have printed
+  `ok` for a break it never applied.
+- `PROTOCOLS.md` section 5.4 states the pattern with the clause naming it, and section 5.6 records
+  that the file's cips enter a document as written and names the row that fails on a narrowing.
+- `docs/browser-shell-plan.md` row a4 says the grammar admits the file's cips as written. The edit is
+  six lines for six lines, so the three frozen citations at `:46`, `:47` and `:97` do not move; the
+  file reads 292 lines before and after and those three lines read 89, 88 and 85 characters as they
+  read before.
+- `docs/cod-integration-plan.md`: section 1 reads 603 lines for `shell/src/cod.rs`, where it read 631
+  and where 631 was true at the commit it was written against; section 4's grammar sentence names the
+  widened pattern; section 5's example paragraph drops the substitution and reads 227 lines for the
+  example; section 7 records the decision with its four pieces of evidence and what the widening
+  costs; section 9 gains the landing paragraph and its read.
+- `CONTRIBUTING.md` step 5 names five breaks and adds the grammar constant to the paths that trigger
+  the gate.
+
+### The measurement the decision came from
+
+`cargo run -p cod-client --example registry-probe --locked -- <document>` over the document the
+operator's tooling derives, read 2026-12-19: 13 of its 17 rows were refused with `BadCip`, and every
+one of the 13 was explained by an internal hyphen alone. With those characters removed from each
+suffix and the same substitution applied to `ring` and to `kvDegraded`'s keys, the same document
+parses with 17 conductors and a ring of 17. Three further reads went with it. Section 5.4 stated the
+narrow pattern with no reason recorded for the hyphen's absence, so the rule was not defending
+anything the document states. The repository's own coordinate fixture carries seven cips with an
+internal hyphen and section 5.6 had to substitute them to build a document at all, so the grammar
+refused identifiers this tree publishes. `tools/parity-js.mjs` treats a cip as an opaque hash input
+and validates no grammar, so widening cannot move the read section 5.5 grades.
+
+### The reads
+
+`cargo fmt --all --check` exits 0. `cargo test -p cod-client --locked` reads 26 passed, 0 failed over
+2 `test result:` lines, and the same with `--features gateway` reads 36 passed, 0 failed over 2.
+`cargo test -p browser-shell --locked` reads 46 passed, 0 failed over 2, the renamed row among them.
+`cargo test --workspace --locked --no-fail-fast` reads 184 passed, 0 failed over 14 `test result:`
+lines, against 183 before this change. `cargo clippy --workspace --all-targets --locked -- -D
+warnings` exits 0 over 0 lines matching `^warning` or `^error`. `npm run check` exits 0 with 194
+`PASS` or `ok` lines and 0 `FAIL` lines, over 26 `test result:` lines reading 336 passed and 0
+failed. `sh tools/cod-front-local.sh` reads PASS with 11 rows on the control and the five breaks
+moving 1, 1, 2, 3 and 1 rows each, exit 0, including
+`ok the-test-script-s-cip-grammar-refuses-a-hyphen: 1 rows fail, each named`.
+`sh tools/shell-mutants.sh` reads PASS with the control at 46 of 46 and 14 mutants each moving
+exactly the rows named, exit 0. `npm run test:docs` reads PASS over 9 rows, each moving on the edit
+it refuses. `npm run test:names` reads PASS over 4 rows and its self-test over 4 breaks.
+`cargo run -q -p browser-shell --example cod_json --locked` reads
+`cod_json: 11 cases over 8 keys, payload 1645 bytes` and exits 0; the payload parses as 11 entries
+whose key set is `cip,family,state`, the families read 8 `resolved`, 1 `unhomed` and 2 `refused`, and
+all 8 resolved cips match the widened pattern.
+
+The mutation read that separates the new crate row from a row that merely passes: planting the
+previous `is_valid_cip` over the widened one and running `cargo test -p cod-client --locked
+--no-fail-fast` reads `test result: FAILED. 25 passed; 1 failed`, the one failure being
+`tests::a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, and no other row
+moves. Restoring the widened function and re-running reads 26 passed, 0 failed, and `diff` against a
+copy taken before the mutation reads no difference.
+
+### The CI read of `b41d75a`
+
+Run 50432530705 completed `success` at 2026-12-19T02:40:40Z with 0 not-success jobs over the 11 job
+runs the `rust` job's five-entry matrix produces. That read is owed to this filing because a landing
+cannot carry its own read. The CI read of this commit is owed to the next one.
+
+### Space
+
+`df --output=source /mnt/cr8os-data | tail -1` read `/dev/sda1`, and `df -B1 --output=avail` read
+204,920,213,504 B on `/` and 1,399,705,600 B on the drive in the same command as the stamp
+2026-12-19T02:56:33Z. The drive is the constraint and every build went on `/` with no `TMPDIR`
+export. The crate's `target/` is git-ignored, and this section wrote no file into the tree beyond the
+ten paths it names.
+
+### What is stated and not proved
+
+No live conductor read is made by this change. Section 7 of `docs/cod-integration-plan.md` still
+records that nothing serves `/cod/registry.json` over loopback on this host, and the operator's
+gateway is not started here. What the widening proves is that a document whose cips carry an internal
+hyphen parses and resolves through this crate's own rules. It does not prove that the operator's
+tooling derives such a document, because the tool that derives it is not in this repository. The
+figure 1645 bytes is this run's read of the example's stdout and not a published artifact: `WORKLOG.md`
+row #37 reads 1637 and stays as written, because a dated record is frozen.

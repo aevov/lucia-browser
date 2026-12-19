@@ -39,7 +39,9 @@ import { pathToFileURL } from "node:url";
 const OUTCOME_FIELDS = ["cip", "family", "state"];
 const FAMILIES = ["resolved", "unhomed", "refused"];
 // The grammar `Registry::from_json` enforces over a `cip`, which PROTOCOLS.md section 5.4 states.
-const CIP_GRAMMAR = /^cip-[a-z0-9]+$/;
+// Single hyphens between alphanumeric segments, so an internal hyphen is admitted here exactly
+// as the crate admits it.
+const CIP_GRAMMAR = /^cip-[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const [rendererPath, payloadPath, reportPath] = process.argv.slice(2);
 
