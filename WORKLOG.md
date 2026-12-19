@@ -2737,3 +2737,81 @@ instruments that do not exist yet, and its section 9 names the three decisions t
 here grades a conductor resolution, which needs the share key no file in either repository holds, and no CI
 job reaches 47832 or 47833. The CI read of `2aa8de6` and of the commit carrying this section are owed to the
 filing after it.
+
+## 2026-12-19 — the fold plan's citations re-read at the node, and the CI reads of `2aa8de6` and `b5b218d` (task #49, continued)
+
+### The runs
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50536503774 | `2aa8de6` | 1 | push | completed | success | 11 | 0 | 2026-12-19T20:33:48Z | 2026-12-19T20:38:37Z |
+| 50536762795 | `b5b218d` | 1 | push | completed | success | 11 | 0 | 2026-12-19T20:36:21Z | 2026-12-19T20:40:45Z |
+
+4 minutes 49 seconds and 4 minutes 24 seconds. `gh run watch 50536503774 --exit-status` and
+`gh run watch 50536762795 --exit-status` both exited 0, and the not-success name list is taken after the
+completed read: a job still in flight has an empty `conclusion`, so the same filter run early reports
+`tauri bundle (deb)` as not-success when it has only not yet finished.
+
+### What the re-read found, and it was not only coordinates
+
+`docs/fold-panel-plan.md` section 2 was written from an excerpt rather than the file, and eight of its line
+numbers pointed elsewhere: `panel_html`'s candidate list `:450-459` is `:389-396`, `upload` `:617` is `:544`,
+`upload_status` `:793` is `:720`, `upload_jobs_list` `:815` is `:742`, `q3_tier_status` `:1806` is `:1748`,
+`q3_fold_weights` `:1859` is `:1801`, `q3_rotate` `:1900` is `:1842`, and the gate sites `bare_refusal`
+`:590`, `upload` `:624`, `retrieve` `:1275`, `get_file` `:1333` are `:517`, `:550`, `:1201`, `:1259`. The
+subject of `d9dfc90` says "six" and the list above is the correct count; the body of that commit carries the
+same eight. The reads that hold unchanged from the first filing are `server.rs:28` and `:244` for the loopback
+bind, `:293` and the route declarations `:295-:297`, `:314-:316`, `:331`, the fold library's `grm_fold`
+`fold.rs:70`, `fold_tier` `:334`, `fold_range` `:452`, the 2 MiB threshold `:17` and the checkpoint directory
+`:216`, and the panel page's 3,855 lines with the Fold button at `:823` and its fetch at `:3128`. The tree was
+pinned as the checkout that builds the running node: server.rs 3,575 lines, sha256 prefix `9efd9f6d44ce`,
+mtime 2026-12-02T14:37:36Z. Two other `cr8-client-rs` copies exist on this host, at 2,346 and 2,381 lines, so
+an unqualified `server.rs` line number cannot be reproduced by a reader who does not know which tree it came
+from. That is why the plan now states the tree.
+
+Two claims moved with the citations, and both were in the direction of more exposure, not less. First,
+`byte_path_refusal` at `:482-489` returns `None` for `Anonymous` (`:487`) on the bare route, so a loopback ask
+that presents nothing is served: the file fold never needed a token that Lucia could supply, and the draft's
+Decision C — where would a token come from — was answering a question the node does not ask. Second, six of
+the seven routes in the table read no headers at all: `POST /q3-rotate` (`:1842`) moves about 10% of the shard
+ring per call, and `DELETE /upload-jobs/:job_id` (`:2319`) calls `std::fs::remove_file` at `:2340` on a path
+built from the job's own record. So section 3's Decision C is now which routes the shell is allowed to name,
+and section 6 gained row f10 for it: a literal search of `shell/src/fold.rs` must find the two phase-1 route
+names and neither `q3-rotate` nor `upload` nor `upload-jobs`. The counter-reading that keeps phase 1 bounded
+is also in the tree: `perform_tier3_fold` at `q3_manager.rs:272` works over in-memory chunks, and `q3_manager.rs`
+(490 lines) carries no `fs::write`, `File::create` or `temp_dir` call, so the weights fold writes nothing. The
+disk path belongs to `fold.rs:164` and `:216`, which the upload side reaches.
+
+The CORS paragraph said the node admits loopback origins "and nothing else". `q_cors::allows` at `:158-166`
+has four branches: `loopback_origin` `:153-154`, `extension_origin` `:128-135`, `served_q_origin` `:141-142`,
+and the operator's configured list at `:165`. Decision A survives that correction because of the scheme test,
+not the host test: the bundle registers its assets under the `tauri` scheme, so the page's origin is
+`tauri://localhost`, and both `http`-requiring branches fail before the host or port is read. The plan now
+names that reason and says the live read prints the status the node returns rather than leaving the refusal
+inferred.
+
+### The row that fired while the correction was being written
+
+The first draft of the new paragraph carried an absolute path into the tracked file, and
+`npm run test:names` returned FAIL on `no-confidential-name-in-tracked-paths` for it. The path is out and the
+row is green again. Recorded because the register worked on a document nobody had reviewed yet, which is the
+case it was written for, and because the failure arrived in the same command that was meant to confirm a pass.
+
+### State at filing
+
+`docs/fold-panel-plan.md` is 209 lines, one path changed in `d9dfc90`, 68 insertions and 41 deletions, no
+source or tool file in that commit. `origin/main` read `d9dfc9019cc50ae85545a8ebfddaf2eff5fe884b` after the
+push with `git rev-list --count origin/main..HEAD` at 0. Gates on this tree: `npm run test:names` rc 0 (4 rows,
+self-test 4 breaks), `npm run test:docs` rc 0 (9 rows, 0 failing), `cargo fmt --all --check` rc 0. The loopback
+services are still up at the same pids: 47832 (`cr8-client`, 1929631), 47833 (`cr8-qproxy`, 1655), 47834
+(COD gateway, 2912848), and a fresh `curl` of `http://127.0.0.1:47834/cod/registry.json` read 200 over 7,494 B
+at 2026-12-19T20:43:58Z with the bytes and their digest left unread on this page.
+
+### What no read here proves
+
+Sections 4 to 8 of the plan are still proposals: rows f1 to f10 are graded by `tools/fold-panel-local.sh` and
+`tools/fold-live-read.sh`, neither of which exists, and no code has landed for the fold surface. The trial
+window is still running (pid 3299534) and its address row is still unverified from the desktop, for the
+capture reason recorded in the section above. Nothing here grades a conductor resolution, which needs the
+share key no file in either repository holds. The CI read of `d9dfc90` (run 50537388884, queued 20:42:46Z) and
+of the commit carrying this section are owed to the filing after it.
