@@ -39,6 +39,22 @@ export CARGO_TARGET_DIR=/mnt/cr8os-data/target/lucia-ws
 npm run check
 ```
 
+Those two exports are a decision and not a default, and the `df` reads above decide it. The chain writes
+a target tree of the size `du -sh target` reads on a checkout that has run it: 2.4 GB at the test
+profile, measured on 2026-12-19T19:08:03Z in this repository's own git-ignored `target/`. On that same
+stamp `df -B1 --output=source,avail,size,pcent /mnt/cr8os-data` read `/dev/sda1` with 1,394,180,096 B
+available of 122,064,527,360 B, 99% used, and `/mnt/cr8os-data/target` holds 653M in total. So on this
+host at this stamp the drive is the smaller of the two figures and the exports above would fill it
+partway through the run.
+
+When that comparison puts the drive under the build's own size, run the chain without both exports and
+let `CARGO_TARGET_DIR` fall back to the checkout's `target/` on `/`, which read 195,838,246,912 B
+available at the 19:03:35Z stamp, and let `TMPDIR` fall back to the host default rather than to
+`/mnt/cr8os-data/tmp`. The front-end gates in the chain take their scratch from `mktemp -d`, so they
+follow `TMPDIR` and need nothing stated. Re-take both `df` reads at the moment of the run: several
+agents write on this host, and a half-filled workspace target on a full drive costs a cleanup on top of
+the failed run.
+
 `npm run check` runs, in this order: `cargo fmt --all --check`, `cargo clippy --workspace
 --all-targets --locked -- -D warnings`, `sh tools/check-version.sh` and its self-test,
 `node tools/check-bundle-config.mjs` and its self-test, the workspace tests, the shell mutants,

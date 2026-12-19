@@ -2342,4 +2342,90 @@ tracked path in this repository holds the script, the unit or the document, and 
 `127.0.0.1:47834`, so the eleven green jobs and the running unit stay two unrelated reads. A conductor
 resolution is still not proved — it needs the share key the operator carries, which no file in either
 repository holds — and the derive tool's canonical source still names a version-3 file this crate
-refuses. The read of the commit carrying this section is owed to the filing after it.
+refuses.
+
+## 2026-12-19 — the CI read of `c6b0ec2`, and section 2's exports are made conditional (task #47, continued)
+
+The read the section above left owed, and the repair of a measurement that the 2026-12-18
+document-accuracy section recorded and stated it was leaving.
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50527629226 | `c6b0ec2` | 1 | push | completed | success | 11 | 0 | 2026-12-19T19:06:31Z | 2026-12-19T19:11:46Z |
+
+The run takes 5 minutes 15 seconds and `headSha` reads `c6b0ec23607d4980a10c1089c42bfeeae4be8e18`. No
+job is on a second attempt: `gh run view 50527629226 --json jobs --jq '.jobs[].conclusion'` prints
+`success` eleven times, the not-success name list is empty, and `gh run watch 50527629226 --exit-status`
+exits 0. The eleven job names are the set the earlier sections tallied, `tauri bundle (deb)` among them.
+
+### What section 2 said before this commit
+
+`docs/release-checklist.md` section 2 opened with `export TMPDIR=/mnt/cr8os-data/tmp`, then `export
+CARGO_TARGET_DIR=/mnt/cr8os-data/target/lucia-ws`, then `npm run check`, and said nothing about when
+those two exports are the wrong choice. The 2026-12-18 section recorded the comparison — the drive at
+2026-12-18T23:29:25Z read 208,629,760 B available against `/` at 205,146,001,408 B, with the directory
+the export names already holding 1,384,919,006 B — and left the decision unstated in the published
+document because that pass was graded on document accuracy. This commit puts the decision in the
+section.
+
+The three reads that decide it, at the 2026-12-19T19:08:03Z stamp:
+
+- `du -sh target` in this checkout reads 2.4G. It is all `target/debug` and there is no
+  `target/release`: `deps` 1.3G, `incremental` 590M, `build` 368M, `examples` 159M. The newest writes in
+  that tree are stamped 2026-12-19T19:04:47Z and are the two example binaries and their fingerprints,
+  from the `cargo test -p cod-client --locked --features gateway --no-run` read the section above filed,
+  so the figure is what a checkout's `target/` holds after the chain plus the probe reads the chain also
+  runs. It is a measure of this tree, not a ceiling for a cold one.
+- `df -B1 --output=source,avail,size,pcent /mnt/cr8os-data` read `/dev/sda1` with 1,394,180,096 B
+  available of 122,064,527,360 B, 99% used.
+- `ls /mnt/cr8os-data/target` reads one entry, `lucia-qns`, and `du -sh` over that directory reads 653M.
+  The directory the export names, `lucia-ws`, does not exist, so a release run under that export starts
+  with no warm cache on the drive.
+
+2.4 GB against 1,394,180,096 B: at this stamp the drive is smaller than the tree the chain writes, and
+the exports would fill it partway through the run. Both figures were re-taken at 19:13:53Z, after the
+commit this section reads had been pushed: the drive read 1,394,151,424 B available and `/` read
+195,202,494,464 B, so the ordering is not a one-minute number. The board carries rows from two other
+sessions stamped 19:04:30Z and 19:04:52Z, which is what the paragraph's instruction to re-read both
+figures at the moment of the run is for.
+
+### Where each claim in the inserted text is read
+
+"The front-end gates in the chain take their scratch from `mktemp -d`" is read from six files.
+`tools/shell-mutants.sh:74`, `tools/shell-render-local.sh:51`, `tools/tab-list-local.sh:52`,
+`tools/cod-front-local.sh:53`, `tools/nav-front-local.sh:43` and `tools/document-webview-local.sh:54`
+each call `mktemp -d "${TMPDIR:-/tmp}/lucia-…XXXXXX"`, so they follow `TMPDIR` with nothing stated. Five
+of the six then point `CARGO_TARGET_DIR` inside that scratch root — `tools/shell-mutants.sh:113`,
+`tools/shell-render-local.sh:130`, `tools/tab-list-local.sh:133`, `tools/cod-front-local.sh:130` and
+`tools/nav-front-local.sh:148` and `:155` — so those builds follow `TMPDIR` and not the caller's
+`CARGO_TARGET_DIR`. `tools/document-webview-local.sh:46` names no `cargo` in its tool list and builds
+nothing. `.github/workflows/ci.yml:109` and `:150` already give that behaviour as the reason those two
+steps set no `CARGO_TARGET_DIR`.
+
+Line counts and citations. `docs/release-checklist.md` reads 236 lines at `c6b0ec2` and 252 after this
+edit: 16 insertions, 0 deletions, all inside section 2 and above the paragraph that enumerates the chain.
+Every reference to that file in a tracked path names a section or a step, and none carries a line number:
+`git grep -n -E 'release-checklist[^ ]*:[0-9]+' -- .` prints nothing, which is why 16 inserted lines move
+no citation. The one line count that file carries in this log is `docs/release-checklist.md` 229 to 236 in
+the 2026-12-18 section, which stays as the read of its own stamp.
+
+### Checks on the tree carrying this section
+
+`npm run test:names` exits 0 over 4 rows and its self-test exits 0 over 4 planted breaks. `npm run
+test:docs` exits 0: 9 rows graded, 0 failing, and each of the nine moves on the edit its row refuses.
+`cargo fmt --all --check` exits 0. Those three ran on the tree carrying the checklist paragraph before
+this section was appended; `npm run test:names` ran again afterwards, because `WORKLOG.md` is one of the
+tracked paths its third row scans, and no path was edited between that run and the commit.
+
+### What no read here proves
+
+Nothing grades the inserted paragraph. No term of `npm run check`, no CI job and none of the six gate
+scripts reads `docs/release-checklist.md`; the closest instrument, `tools/doc-claims-test.mjs:98-99`,
+takes `README.md` and `ARCHITECTURE.md` as its subjects. The paragraph is a host-policy instruction
+whose inputs are two `df` reads and one `du` read, and a reader re-takes all three rather than trusting
+the stamps recorded above — several agents write on this host, and `/mnt/cr8os-data/target` belonged to
+another lane at both stamps here. The gateway is still ungraded by CI, a conductor resolution is still
+unproved, and the derive tool's canonical source still names a version-3 file this crate refuses. The
+read of the commit carrying this section is owed to the filing after it.
