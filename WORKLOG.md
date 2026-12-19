@@ -1255,3 +1255,101 @@ that the form is reachable only once an administrator enables it, so the documen
 precondition; the release notes state the same, because a reporter arriving from the release page
 should not spend a turn on a sign-in page. All three are repository-administrator actions and none
 was taken: the owner named the tag and the release, and changing settings is not either.
+
+## 2026-12-19 — the two live reads, and the rule that refuses the operator's registry (task #39)
+
+The instruction was "go on" after the release filing closed. Two live reads ran, two published
+figures they contradict are repaired, and the COD half produced a finding that is the owner's
+decision rather than this repository's.
+
+`sh tools/qns-live-read.sh` reads green against the node running on this host. Twelve cells agree,
+taken at 2026-12-19T02:08:27Z with `/` at 204,789,002,240 B available, read in the same command as
+the run. `ss -ltnp` puts cr8-client on `127.0.0.1:47832` and cr8-qproxy on `127.0.0.1:47833`, and
+the script reads both: the advertisement answers 200 with 353,429 bytes and lists 50 records
+against its own `recordCount` of 50, every one inside the v1 ceilings this crate derives with
+exactly the signature width between span and total length, 0 refused and 0 unattested names, a
+published name resolving through the forwarder with status 200 and `x-cr8-proxy: forwarded`, an
+origin-form request refused with `proxy_not_absolute_form`, the QIK this crate derives from the
+advertised pubkey equal to the one the advertisement publishes, and `POST /qns/query` answered 401
+from the peer signature gate. That last cell is the transport finding §6.1 records, not a defect.
+The script is wired as `parity:qns:live` in package.json and runs in no CI job, which is correct:
+it reads a service this repository does not own.
+
+Two documents said otherwise, and the measurement says why. `PROTOCOLS.md` stated "12 cells, 11 of
+them agreeing. 28 records" and named `cache-control: no-store` as the cell that fails, with a
+cause: the node binary on this host dated 2026-12-03 and that header arriving in the mesh's
+`qns_records.rs` on 2026-12-04, so the deployment was older than the contract it is graded against.
+`README.md` repeated it as "Expect 11 of its 12 cells on a host running the node". Both are false
+now. `stat -L` on the listening process's `exe` reads the binary written 2026-12-18 15:15:07 -0800
+at 6,428,520 bytes, and `curl -D -` on the advertisement reads `cache-control: no-store` on the
+response, so the deployment moved past the contract rather than the contract past the deployment.
+PROTOCOLS.md keeps the 2026-12-15 reproduction as the dated record it is and gains the 2026-12-19
+read with its cause; the undated present-tense figures are gone from it, because a count about a
+deployment this repository does not own goes stale on the next redeploy and no reader can tell
+which redeploy a figure describes. README now states that the read answers 12 cells and that how
+many agree is the deployment's property and not the tree's. No instrument reads either document:
+`tools/check-doc-claims.sh` reads README.md, ARCHITECTURE.md, package.json,
+`src-tauri/src/main.rs`, `.github/workflows/ci.yml` and `tools/cod-front-test.mjs`, and none of
+those but README changed, so both repairs are stated rather than proved. `npm run test:docs` still
+passes 9 rows with 0 failing and all nine controls still move the row named for them and no other.
+
+The COD half, re-measured rather than carried. `docs/cod-integration-plan.md` section 7 records
+that a live conductor read needs a gateway the operator starts; that statement was re-taken at
+2026-12-19T02:08Z instead of quoted: `cr8-client-rs/src/server.rs:358` registers
+`.route("/qns/records", ...)` and a grep for any route under `/cod` across `cr8-client-rs/src`
+returns nothing, so nothing serves a registry over loopback on this host at that stamp either. The
+parse half needs no gateway, so `crates/cod-client/examples/registry-probe.rs` was added: 100
+lines, one document named on the command line, `Registry::from_json` or
+`Registry::from_json_verified` when a pin is supplied, and one line per rule — `bytes`, `pin`,
+`parse`, then `conductors` and `ring` when the document parses, or the refusing rule's name when it
+does not. `label` matches all nineteen `Error` variants and returns a `&'static str`, so no payload
+reaches stdout: `Error`'s own `Display` carries a cip or a qpid, and the document carries production
+identities. A digest is never printed either, because section 7 rules out committing one and a
+printed digest lands in whatever log holds the run.
+
+What the probe found. Over the document the operator's tooling derives, 7,494 bytes, the crate
+refuses it with `BadCip`. PROTOCOLS.md §5.4 states the grammar as `^cip-[a-z0-9]+$` and
+`is_valid_cip` at `crates/cod-client/src/lib.rs:278` implements exactly that; 13 of the document's
+17 rows carry a `cip` whose suffix holds a hyphen, and all 13 are explained by the hyphen alone — 0
+rows carry a character outside `[a-z0-9-]` and all 13 have exactly two segments after the prefix.
+Every other rule the crate enforces the document already satisfies: version 4, the coordinate string
+equal to `COORDINATE`, a non-empty row set, no duplicate `cip` and no duplicate `qpid`, no zero
+weight, `ring` of 17 a permutation of the `cip` set, and `kvDegraded`'s four keys all naming rows
+that exist. A scratch copy under `TMPDIR` with the refused characters removed from each suffix, and
+the same substitution applied to `ring` and to `kvDegraded`'s keys, reads `parse pass` with 17
+conductors and a ring of 17 at 7,465 bytes. So the grammar is the one rule between this tree and a
+document it can read. The substituted copy was removed after the read; the operator's document was
+not touched, and no cip, domain, address, digest or document path is in this row.
+
+That resolution is the owner's and neither branch was taken. Widening §5.4 and `is_valid_cip` to
+accept a hyphen inside the suffix is not free: §5.6's substitution exists only while the committed
+fixture's own `cip` values sit outside the grammar — `crates/cod-client/testdata/coordinate-vectors.json`
+carries seven rows, `cip-parity-a` through `cip-parity-g`, and all seven fail `^cip-[a-z0-9]+$` —
+so the row that requires `BadCip` naming `cip-parity-a` would have to be re-pointed at a refusal
+that still occurs, and §5.6's paragraph describing the substitution would have to be rewritten. The
+other resolution is in the operator's derivation tooling, which is not this repository. Both are
+recorded in section 7 with the measurement and the date.
+
+Reads for this commit. `cargo build -p cod-client --example registry-probe --locked` finishes.
+`cargo fmt --all --check` is clean over the workspace and `cargo clippy -p cod-client
+--all-targets --locked -- -D warnings` passes, both after `cargo fmt --all` touched only the new
+file; the first run of the check found two differences in it, a multi-line `if` inside a
+`println!` and a missing final newline, and the rewrite above is the formatted form.
+`cargo test -p cod-client --locked` reads 25 passed and 0 failed, counted over both `test result:`
+lines the run prints rather than over the last one. Exit codes: 0 once a document was read, 2 with
+no argument and printing the usage line, and 2 with a path that does not resolve and printing
+`the document was not readable: entity not found` without the path. The pin path separates from the
+rule path in three readings: the document's own sha256 reads `pin accepted` with the same `BadCip`
+refusal, 64 zeros read `pin refused` with `rule digest-mismatch`, and the string `nothex` reads
+`pin bad-hex` with `rule bad-digest-hex`. `npm run test:names` passes 4 rows and its 4 self-test
+breaks, each tripping the row named for it and no other. `sh tools/check-licensing.sh` passes over
+the 6 crates under `crates/`. Line counts: PROTOCOLS.md 340 to 350, README.md 175 to 177,
+CONTRIBUTING.md 84 unchanged in length with step 2 lengthened inside its own line,
+docs/cod-integration-plan.md 460 to 477. Two citations in `docs/browser-shell-plan.md` name README
+line numbers, at :46 and at :97, and both are already recorded stale under the ruling that a false
+claim in a plan belongs to the plan owning it; the README edit sits below line 103, so neither
+citation moves. No package.json alias was added for the probe: the row that reads the manifest reads
+it in the direction README names a script and the manifest must carry it, so an alias the README does
+not name is inert, and `parity:qns:live` is the precedent for a live read that needs a service this
+repository does not own while the probe needs only a file the operator names. CONTRIBUTING.md step 2
+therefore carries the command itself.

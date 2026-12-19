@@ -289,19 +289,29 @@ halves of that run read the private checkout, so neither runs in CI.
 `tools/qns-live-read.sh` needs no checkout. It reads the running node's
 `GET /qns/records` advertisement and checks every published record against the
 ceilings this crate derives, then asks the forwarder for a name in both request
-shapes. Measured on this host: 12 cells, 11 of them agreeing. 28 records, all
-inside the v1 ceilings, each with exactly the signature width between its span and
-its total length; an origin-form request refused with `proxy_not_absolute_form`; a
-published name forwarded with status 200; the QIK this crate derives from the
-advertised `key.pubkey` equal to the `key.qik` the same advertisement publishes;
-and `POST /qns/query` answered 401 from the peer signature gate, which is the
-transport finding §6.1's third consequence records. The one cell that fails is
-`cache-control: no-store` on the advertisement — the node binary on this host is
-dated 2026-12-03 and that header arrived in the mesh's `qns_records.rs` on
-2026-12-04, so the deployment is older than the contract it is graded against.
+shapes, and answers 12 cells. How many of them agree is a property of the deployment
+the run reads and not of this repository, so no figure below is one the tree promises:
+the advertisement's own `recordCount` against the records it lists, every record
+inside the v1 ceilings with exactly the signature width between its span and its total
+length; an origin-form request refused with `proxy_not_absolute_form`; a published name
+forwarded with status 200; the QIK this crate derives from the advertised `key.pubkey`
+equal to the `key.qik` the same advertisement publishes; and `POST /qns/query` answered
+401 from the peer signature gate, which is the transport finding §6.1's third
+consequence records.
 
-Reproduced on 2026-12-15 against the same deployment, with the same 11 of 12 and the
-same failing cell. `WORKLOG.md` carries that run's row.
+`cache-control: no-store` on the advertisement is the cell that failed while this
+paragraph was first written. The node binary on this host was then dated 2026-12-03
+and that header arrived in the mesh's `qns_records.rs` on 2026-12-04, so the
+deployment was older than the contract it is graded against. Reproduced on
+2026-12-15 against that deployment, with 11 of 12 and that cell failing; `WORKLOG.md`
+carries that run's row.
+
+Read again on 2026-12-19T02:08Z, and all 12 cells agreeing. The node binary on this
+host was replaced on 2026-12-18 and sends the header, and the advertisement publishes
+a larger record set than the 2026-12-15 run read, its own `recordCount` agreeing with
+the records it lists. The earlier cause is therefore closed on this host rather than
+worked around, and the cell still reads the header on every run, so a deployment that
+drops it again fails the read rather than being described past.
 
 ### 6.3 The shell's route to a name
 

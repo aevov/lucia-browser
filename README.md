@@ -101,9 +101,11 @@ expectations recorded beside
 the schemas under `specs/qns/` and `specs/htq/`, and rebuilds the crate with one rule
 broken at a time to show the comparison moves.
 `sh tools/qns-live-read.sh` needs no checkout — it reads the local node's published
-records through the ceilings this crate derives. Neither is in CI. Expect 11 of its 12
-cells on a host running the node: the one that fails is the deployment's missing
-`cache-control: no-store`, recorded with its cause in
+records through the ceilings this crate derives. Neither is in CI. It answers 12 cells
+and how many agree is the deployment's property, not the tree's: the run of
+2026-12-19T02:08Z found all 12 agreeing on this host, and the cell about the
+deployment's `cache-control: no-store` is the one that failed while the node binary
+here was older than the contract, its cause and the later read both recorded in
 [PROTOCOLS.md](PROTOCOLS.md#62-checking-the-codec-and-the-querier-against-the-meshs).
 
 ### What the bundle does today

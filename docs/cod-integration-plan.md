@@ -368,7 +368,24 @@ the operator's checkout. What a live read needs, recorded rather than done, is a
 starts, a digest the operator carries — which section 3's ruling has them type into the window — and
 an instrument of the shape `tools/qns-live-read.sh` already holds: cells that agree, a count, and a
 finding for the cell that does not, with no hostname printed. Row a13's instrument and section 8's
-table are the pattern.
+table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
+registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
+
+The rule that refuses the operator's document, measured on 2026-12-19 with
+`cargo run -p cod-client --example registry-probe --locked -- <document>` over the document the
+operator's tooling derives. It is refused with `BadCip`: section 5.4 of PROTOCOLS.md states the
+grammar as `^cip-[a-z0-9]+$` and the derived document's `cip` suffixes carry a hyphen. The same
+document, with those characters removed from each suffix and the same substitution applied to
+`ring` and to `kvDegraded`'s keys, parses with every other rule section 5.4 states satisfied —
+version, coordinate, a non-empty row set, unique `cip` and `qpid`, non-zero weights, `ring` a
+permutation of the `cip` set, and `kvDegraded` naming only rows that exist. So the grammar is the
+one rule between this tree and a document it can read, and the choice it forces is not this
+repository's: widen section 5.4 and the crate's `is_valid_cip`, or derive `cip` values inside it.
+Widening is not free here, because section 5.6's substitution exists only while the committed
+fixture's own `cip` values sit outside the grammar, and the row that requires `BadCip` naming
+`cip-parity-a` would have to be re-pointed at a refusal that still occurs. The probe prints rule
+labels and counts and no conductor name, domain, address or digest, so it reads on a host that holds
+the document without putting an identity into a log.
 
 A signing key, and any claim above `digest`. The ruling in PROTOCOLS.md section 6.1 leaves identity
 with the operator's node, so the best grade this tree can produce for a resolved conductor is `digest`
