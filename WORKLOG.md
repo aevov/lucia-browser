@@ -2509,3 +2509,78 @@ not a pass. The gateway still serves a document whose digest is not published, t
 graded only when the caller supplies `COD_PIN`, a conductor resolution still needs the share key no file in
 either repository holds, and the derive tool's canonical source still names a version-3 file this crate
 refuses. The read of the commit carrying this section is owed to the filing after it.
+
+## 2026-12-19 — the chain of section 2 run verbatim, and the CI read of `4c307be` (task #48, continued)
+
+The read the section above left owed, and the read that checks the published command form the section
+before that put in the checklist.
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50529677765 | `4c307be` | 1 | push | completed | success | 11 | 0 | 2026-12-19T19:26:24Z | 2026-12-19T19:29:49Z |
+
+3 minutes 25 seconds, no job on a second attempt, the not-success name list empty and `gh run watch
+50529677765 --exit-status` exiting 0.
+
+### `npm run check` with no exports
+
+`docs/release-checklist.md` section 2 publishes two forms of the chain run, and the second one — no
+`TMPDIR`, no `CARGO_TARGET_DIR` — is the branch the `e367742` section added for a host where the drive is
+smaller than the tree the chain writes. No section of this log records the chain having been run in that
+form. The environment
+was read first at 2026-12-19T19:26:45Z: `TMPDIR=[unset]`, `CARGO_TARGET_DIR=[unset]`, `/` at
+195,542,478,848 B available, `/dev/sda1` at 1,393,823,744 B and 99% used, this checkout's `target/` at 2.4G.
+`npm run check` was then run in that environment, with nothing prepended to it.
+
+It exits 0. Start 19:26:50Z, end 19:28:55Z, 2 minutes 5 seconds, log at
+`~/tmp/lucia-check-chain-20261219T192650Z.log` (827 lines, host scratch outside this repository): 14 `PASS`
+lines, 0 `FAIL` lines, and 26 `test result: ok` lines against 0 `test result: FAILED`. The named verdicts,
+in the order the chain prints them:
+
+| Gate | Verdict as printed |
+| --- | --- |
+| `sh tools/check-version.sh` and its self-test | `PASS release version`, then 6 breaks each tripping the row named for them |
+| `node tools/check-bundle-config.mjs` and its self-test | 13 rows over `src-tauri`, `src`, `shell` and the bundle job, then 16 breaks each tripping one row |
+| the workspace tests | 26 `test result: ok`, largest counts 56, 46, 36, 26 and 20 passed |
+| `tools/shell-mutants.sh` | `PASS shell mutants: the control passes 46 of 46 tests and each mutant moves exactly the rows named` |
+| `tools/shell-render-local.sh` | 8 rows on the control, each break moving the rows named for it |
+| `tools/tab-list-local.sh` | 4 rows, same discipline |
+| `tools/document-webview-local.sh` | 3 rows over `src-tauri/src` and the cargo registry copy of the pinned tauri |
+| `tools/cod-front-local.sh` and `tools/cod-rows-local.sh` | 11 rows, then a15, a17, a18 and a19 green with every control moving the read it grades |
+| `tools/nav-front-local.sh` | 10 rows, same discipline |
+| `tools/check-licensing.sh` and its mutants | `PASS license boundary`, 7/7 rows named, each mutant's rc 1 |
+| `tools/check-doc-claims.sh` | 9 rows graded, 0 failing, each moving on its own planted edit |
+
+The two filesystem reads bracket the run: `/` went from 195,542,478,848 B to 195,537,883,136 B, a
+difference of 4,595,712 B, and the drive from 1,393,823,744 B to 1,393,741,824 B. Several agents write on
+this host, so the first figure is an upper bound on what this run added rather than an attribution, and the
+second is what the run put on the drive: nothing, since `TMPDIR` was unset and the five building front-end
+gates take their scratch from `mktemp -d` under `/tmp`. That is the behaviour the section now states.
+
+What this run does not measure is a cold chain. `target/` held 2.4G before it and the run added at most
+4.6 MB to `/`, because the workspace, the examples and the mutant copies' dependencies were already built.
+The 2.4 GB the checklist publishes is the size of the target tree such a run occupies, which is the figure
+the drive comparison needs, not the bytes one warm run writes.
+
+### What the chain does not reach
+
+`check` excludes `test:names` and both live reads, as section 2 records. The `cod:live` default that the
+task #48 section changed is therefore not graded by this run either: it was graded by the two live runs
+filed there, `npm run cod:live` at exit 0 with 7 cells agreeing and the `127.0.0.1:47832` override at exit 1
+with the absent-route attribution, and by no CI job, since none reaches the gateway.
+
+`npm run test:names` (4 rows, self-test 4 breaks) and `npm run test:docs` (9 rows) were re-run after this
+section was appended, with `cargo fmt --all --check`, and all three exit 0 on the tree carrying it; no path
+was edited between those runs and the commit.
+
+### What no read here proves
+
+A green chain says the tree at `4c307be` passes the sixteen terms of `check` on this host with a warm cache.
+It says nothing about a cold release run, nothing about the gateway, and nothing about a conductor
+resolution, which still needs the share key no file in either repository holds. `docs/release-checklist.md`
+section 7's two repository settings and its branch-protection read-back remain undone and are the owner's,
+the v0.1.0 tag remains the only release line cut, and the derive tool's canonical source still names a
+version-3 file this crate refuses. The read of the commit carrying this section is owed to the filing after
+it.
