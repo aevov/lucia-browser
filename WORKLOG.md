@@ -2050,3 +2050,88 @@ work rather than this one's. And the CI read of this commit is owed to the filin
 available, 468G total and 59% used; the drive's source device reads `/dev/sda1` and was read and not
 written. The repository's git-ignored `target/` reads 2.3G, unchanged by this task, which compiled one
 example that was already built.
+
+## 2026-12-19 — the CI reads of `7bfad51` and `666b909` (task #46, continued)
+
+Two runs, for the two commits this repository carries that have no CI read filed against them. The
+section for task #45 filed the run of `128ba7c` and pushed `7bfad51`, whose run was not read before that
+section landed. The section for task #46 pushed `666b909` and stated that its run is owed to the filing
+after it. This is that filing. No local gate is re-run here and the gateway is not restated.
+
+### The two runs
+
+| Run | Commit | Attempt | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50519307607 | `7bfad51` | 1 | completed | success | 11 | 0 | 2026-12-19T17:46:47Z | 2026-12-19T17:51:10Z |
+| 50523182379 | `666b909` | 1 | completed | success | 11 | 0 | 2026-12-19T18:23:37Z | 2026-12-19T18:28:21Z |
+
+The first takes 4 minutes 23 seconds and the second 4 minutes 44 seconds. Both carry the same eleven job
+names the sections for `0cf26a0` and `b975e05` tallied: the five matrix entries `default`, `io-uring`,
+`storage`, `cod-gateway` and `engine-with-ring`, each printing its own `fmt`, `lint` and `test`, plus
+`browser shell mutation rows`, `card renderer against the payload`, `license boundary`, `one release
+version`, `what the published documents claim about the tree` and `tauri bundle (deb)`. Neither needed a
+second attempt. The `engine-with-ring` entry that failed on attempt 1 of run 50517448955 is green on the
+first attempt in both runs here, which is a third and a fourth green sample of that intermittent read and
+still not a fix proved by a run.
+
+`tauri bundle (deb)` carries 16 steps in each run and all 16 read `success`. Counting neither the
+`Set up job` and `Complete job` wrappers nor the three `Post Run` steps leaves 11, the tally the
+`0cf26a0` section filed for that job.
+
+### The two debs, and a second pair that agrees with the first
+
+Each run uploaded one artifact named `lucia-deb`. The API's `size_in_bytes` reads 2,739,343 B for the
+first and 2,739,030 B for the second, while the downloaded files read 2,750,110 B and 2,750,200 B by both
+`stat -c %s` and `du -b`. The gaps to the downloaded totals are 10,767 B and 11,170 B, which are not
+equal, and the API figure orders the two runs the other way from the download totals. No cause for that
+difference is claimed here, and the totals below are the ones measured on the downloaded files.
+
+The download totals are 90 B apart with the second commit's deb the larger, against the 78 B the
+`0cf26a0` section measured with the earlier commit's deb the larger. That section attributed its 78 B to
+packaging metadata rather than to a program change, so this pair was read the same way to see whether the
+attribution holds on a second pair. It does.
+
+- the extracted trees are byte-identical over all seven files. `usr/bin/lucia-browser` reads 6,993,568 B
+  with sha256 `657920524e01136bd07343dc56882c4e59c413992bd7adf1ae2bf1022b21b867` in both,
+  `usr/lib/Lucia/gstreamer-1.0/libgsttauriasset.so` reads 194,696 B, and the four icons and
+  `Lucia.desktop` are equal.
+- the two control archives carry the same seven `md5sums` rows once one comparator, `LC_ALL=C sort`, is
+  applied to both sides.
+- `dpkg-deb -c` prints the same 24 paths and the same sizes in both. All 24 archive entries carry the
+  stamp `2026-12-19 09:51` in the first and `2026-12-19 10:28` in the second, in this host's UTC-8 zone,
+  and those are the two runs' own completion times read as 17:51:10Z and 18:28:21Z.
+
+So the 90 B is entry order and the recorded stamps, and the one commit between the two runs — two
+document paths, 148 insertions and 23 deletions, no source — changed no program byte. The conclusion the
+second pair reaches is the same one the first reached and is now stated over two pairs: a deb's byte total
+is not a signal that a commit changed the program, and the figure that is a signal is the extracted
+tree's per-file digest.
+
+The reads are re-takeable in this order: `gh run download <run> -D <dir> --name lucia-deb` for each run,
+then `dpkg-deb -x`, `dpkg-deb -e` and `dpkg-deb -c` on each, then `sha256sum` over every file in both
+extracted trees, then `LC_ALL=C sort` on both `md5sums` files. The scratch is
+`~/tmp/lucia-ci-read-20261219T182900Z/`, host scratch outside this repository, 19,909,026 B by `du -sb`,
+of which 5,500,310 B is the two downloads. It is not committed, and `.gitignore` covers only `/target` and
+`/node_modules`, so nothing in it can reach a graded tree. The directory is reclaimable; the commands are
+the record, not the path.
+
+### The space
+
+`df --output=source /mnt/cr8os-data | tail -1` read `/dev/sda1`, and `df -B1 --output=source,avail,size,pcent /`
+read `/dev/nvme0n1p2` with 197,091,049,472 B available, 502,392,610,816 B total and 59% used, in the same
+command as the 2026-12-19T18:33:55Z stamp. No build ran: the debs were downloaded and extracted, not
+compiled, and the repository's git-ignored `target/` still reads 2.3G. The drive was read and not written.
+
+### What no read here proves
+
+A green run says the tree at that commit passes the eleven jobs. It does not say the gateway works. The
+gateway is not in this repository — no tracked path holds the script, the unit or the document — and no CI
+job reaches `127.0.0.1:47834`, so the eleven green jobs and the running unit are two unrelated reads. The
+read that grades the gateway is `tools/cod-live-read.sh` against it, filed in the task #46 section. No
+conductor resolution is proved by either: the fetch is a curl and the parse is `Registry::from_json`, and
+no row here resolves one conductor to another.
+
+One item the task #46 section listed as owed is closed by this one, the CI read of `666b909`. The other
+stands: the derive tool's canonical source names a version-3 file that this crate refuses, and restating
+it at version 4 is the operator's repository's work rather than this one's. The read of the commit
+carrying this section is owed to the filing after it.
