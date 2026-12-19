@@ -2868,3 +2868,44 @@ the commit carrying this section adds `WORKLOG.md`.
 Nothing in this section grants anything. §3 states a boundary the owner sets: a licence is given per request, and
 no request has been made, granted or recorded here. This repository holds a copy of neither engine, so no row
 here grades one. The CI read of the commit carrying this section is owed to the filing after it.
+
+## 2026-12-19 — the CI read of `6703cee` (task #50)
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50543756298 | `6703cee` | 1 | push | completed | success | 11 | 0 | 2026-12-19T21:46:32Z | 2026-12-19T21:51:06Z |
+
+4 m 34 s, <https://github.com/aevov/lucia-browser/actions/runs/50543756298>. `gh run watch 50543756298
+--exit-status` exited 0, and the per-job list below was read after the run reported `completed`, so no row here is
+a snapshot of a run still in flight:
+
+| Job | Status | Conclusion |
+| --- | --- | --- |
+| fmt, lint, test (default) | completed | success |
+| fmt, lint, test (engine-with-ring) | completed | success |
+| fmt, lint, test (io-uring) | completed | success |
+| fmt, lint, test (storage) | completed | success |
+| fmt, lint, test (cod-gateway) | completed | success |
+| browser shell mutation rows | completed | success |
+| card renderer against the payload | completed | success |
+| license boundary | completed | success |
+| one release version | completed | success |
+| tauri bundle (deb) | completed | success |
+| what the published documents claim about the tree | completed | success |
+
+Two of those jobs grade what `6703cee` changed. `license boundary` runs `npm run test:licensing` and
+`what the published documents claim about the tree` runs `npm run test:docs`. The commit is 62 added lines over
+three paths — `LICENSE` 8, `README.md` 1, `WORKLOG.md` 53, 0 deletions — so those two runs are the first reading of
+§3 by the published-document gates, and the other nine jobs passing is the read that the addition broke nothing
+else in the set CI covers.
+
+### What this run does not reach
+
+The proprietary side of the same ruling is not in this run. `aevov/luci-browser`'s private workflow has only a
+`workflow_dispatch` trigger, so a push there starts nothing, and the reads that grade the settings notice —
+`tools/check-settings-wiring.mjs` at 8 rows and 11 self-test breaks, and the stub render in
+`build/unit45-licensing-notice/about-render.log` — are local runs filed in that tree's Unit 45 record rather than
+CI results. `tauri bundle (deb)` in the table above builds this repository's own bundle, which holds neither
+engine. And the CI read of the commit carrying this section is owed to the filing after it.
