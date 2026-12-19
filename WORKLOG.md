@@ -1548,10 +1548,10 @@ widening is the branch this tree can execute. It landed here.
 
 Ten paths, this row the eleventh.
 
-- `crates/cod-client/src/lib.rs` goes from 393 to 400 lines. `Error::BadCip`'s doc comment and its
-  `Display` arm name `^cip-[a-z0-9]+(-[a-z0-9]+)*$`, and `is_valid_cip` splits the suffix on hyphens
-  and requires every segment to be non-empty with every byte of it ASCII lowercase or a digit. So
-  `cip-a--b`, `cip-a-`, `cip--a` and `cip-a-b-` refuse and `cip-parity-a` parses.
+- `crates/cod-client/src/lib.rs` goes from 393 to 400 lines. `Error::BadCip`'s doc comment and the
+  `Display` impl's line for it name `^cip-[a-z0-9]+(-[a-z0-9]+)*$`, and `is_valid_cip` splits the
+  suffix on hyphens and requires every segment to be non-empty with every byte of it ASCII lowercase
+  or a digit. So `cip-a--b`, `cip-a-`, `cip--a` and `cip-a-b-` refuse and `cip-parity-a` parses.
 - `crates/cod-client/src/tests.rs` goes from 585 to 617 lines: one row,
   `a_cip_with_an_internal_hyphen_parses_and_the_ambiguous_hyphens_are_refused`, which builds a
   single-row document carrying `cip-parity-a` and a `ring` of one, requires it to parse and
