@@ -35,7 +35,10 @@
 #
 # Usage (from the repository root):
 #   sh tools/cod-live-read.sh
-# COD_GATEWAY overrides the endpoint the registry is fetched from, and defaults to the loopback node.
+# COD_GATEWAY overrides the endpoint the registry is fetched from. The default is 127.0.0.1:47834, the
+# port the gateway of `docs/cod-integration-plan.md` section 7 serves `/cod/registry.json` on. The .q
+# node on 127.0.0.1:47832 answers that route 400 with `not_a_site_path`, so pointing the override there
+# reads the absent-route finding and not a document.
 # COD_PIN carries the digest the operator holds, as 64 hex; without it cell 3 is not reached.
 # CARGO_TARGET_DIR and TMPDIR are honoured.
 
@@ -43,7 +46,7 @@ set -u
 LC_ALL=C
 export LC_ALL
 
-GATEWAY=${COD_GATEWAY:-http://127.0.0.1:47832}
+GATEWAY=${COD_GATEWAY:-http://127.0.0.1:47834}
 PIN=${COD_PIN:-}
 
 for tool in curl node cargo grep sed; do

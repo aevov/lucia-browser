@@ -245,8 +245,12 @@ number reaches `1.0.0` when the absent halves land, and each is tracked rather t
   there.
 - what a live conductor read needs: the COD path in `shell/src/cod.rs` verifies a registry
   against a digest the caller pins, and there is no published registry digest to pin, so that
-  path is graded by fixtures and by `tools/parity-local.sh` rather than by a conductor
-  (`PROTOCOLS.md` section 5.4). The `.q` forwarder path is not in that list: `PROTOCOLS.md`
+  path is graded by fixtures, by `tools/parity-local.sh` and, since 2026-12-19, by `npm run
+  cod:live` reading the operator's loopback gateway through `fetch_registry` itself
+  (`docs/cod-integration-plan.md` section 7). None of the three resolves a conductor: the live run
+  grades its digest cell only when the caller supplies `COD_PIN`, and a resolution needs the share
+  key, which no file in either repository holds (`PROTOCOLS.md` section 5.4). The `.q` forwarder
+  path is not in that list: `PROTOCOLS.md`
   section 6.2 records `sh tools/qns-live-read.sh` read on this host, 11 of its 12 cells
   agreeing, and the cell that does not is the deployment's missing `cache-control: no-store`
   header rather than this repository's code.

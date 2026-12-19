@@ -2429,3 +2429,83 @@ the stamps recorded above — several agents write on this host, and `/mnt/cr8os
 another lane at both stamps here. The gateway is still ungraded by CI, a conductor resolution is still
 unproved, and the derive tool's canonical source still names a version-3 file this crate refuses. The
 read of the commit carrying this section is owed to the filing after it.
+
+## 2026-12-19 — `npm run cod:live` reaches the gateway with no override, and the CI read of `e367742` (task #48)
+
+The read the section above left owed, and a one-line defect in an instrument that section made readable.
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50528793375 | `e367742` | 1 | push | completed | success | 11 | 0 | 2026-12-19T19:17:47Z | 2026-12-19T19:21:23Z |
+
+3 minutes 36 seconds, no job on a second attempt, and the not-success name list is empty.
+
+### The defect
+
+`tools/cod-live-read.sh` took its default endpoint from `tools/qns-live-read.sh:24`, where
+`127.0.0.1:47832` is the node that serves `/qns/records`. For the COD read that port is the wrong service:
+measured on `e367742` at 2026-12-19T19:21:12Z, `curl` gets 400 with 66 bytes there for
+`/cod/registry.json`, while `127.0.0.1:47834` — the port `docs/cod-integration-plan.md` section 7 records
+the gateway on — answers 200 with 7,494 bytes. The two runs that show what that cost:
+
+| Command | Exit | Verdict as printed |
+| --- | --- | --- |
+| `sh tools/cod-live-read.sh`, no `COD_GATEWAY` | 1 | `FAIL cod live read: 1 of 3 graded cell(s) failed, and 4 cell(s) not reached` |
+| `COD_GATEWAY=http://127.0.0.1:47834 sh tools/cod-live-read.sh` | 0 | `PASS cod live read: 7 cell(s) agree with the gateway, and 2 cell(s) not reached and named above` |
+
+So the published one-command form reported a transport finding about a service that is not the gateway on
+every host where the gateway was running, and the instrument's own control cell made that reading honest
+rather than merely red: `47832` answers the registry route and an unregistered path with the same 400 and
+the same `not_a_site_path`, which the instrument names as the absent-route shape. Nothing in the record had
+caught it because every run in this log and in the plan states its endpoint, and the task #47 section's
+runs are recorded as "Both against `127.0.0.1:47834`" at `WORKLOG.md:2186`, which under the old default
+could only mean passing `COD_GATEWAY`.
+
+### The change
+
+`tools/cod-live-read.sh` goes from 296 to 299 lines, 5 insertions over 2 deletions: the default at :49 is
+`http://127.0.0.1:47834` and the header at :38-41 names the port, the document section that records it and
+what overriding it to `47832` reads. Its sha256 reads
+`7255d61029a22c5dfdb67a5b9d647024ea65428e2d0ea75393150e9952b9fd65` and `sh -n` exits 0 on it. No other
+tracked path named that default: `git grep -n "COD_GATEWAY"` over `e367742` returns the script's two lines
+and one `WORKLOG.md` row, so no citation moved.
+
+Two documents follow it. `docs/cod-integration-plan.md` 622 to 644 lines (+23/−1) gains a dated paragraph in
+section 7 carrying both tables of reads above and names the trap at `tools/cod-live-read.sh:58` as the
+reason no scratch survives, and its section 8 live-read row now states the default endpoint beside the
+override. `docs/release-checklist.md` 252 to 256 (+6/−2) adds `npm run cod:live` to the list of what grades
+the COD path in section 8, which named only fixtures and `tools/parity-local.sh` before, and states in the
+same bullet that none of the three resolves a conductor. No tracked path cites a line number in either
+document: `git grep -n -E 'cod-integration-plan\.md:[0-9]+' -- .` and the same expression for
+`release-checklist` both print nothing.
+
+### Reads on the final tree
+
+`npm run cod:live` with `CARGO_TARGET_DIR`, `COD_GATEWAY` and `COD_PIN` absent from the environment exits 0
+and prints `PASS cod live read: 7 cell(s) agree with the gateway, and 2 cell(s) not reached and named
+above`, and `ls -d /tmp/lucia-cod-live.*` reads nothing after it. `COD_GATEWAY=http://127.0.0.1:47832 sh
+tools/cod-live-read.sh` still exits 1 with the same absent-route attribution, which is the direction the
+control cell exists to keep working. Before those, `systemctl --user status cod-gateway.service` read
+`loaded active running` and `ss -ltnp` put `127.0.0.1:47834` on node pid 2912848 at 19:21Z.
+
+`npm run test:names` exits 0 over its 4 rows and its self-test's 4 planted breaks, re-run after this section
+was appended because `WORKLOG.md` is in the paths its third row scans. `npm run test:docs` exits 0: 9 rows
+graded, 0 failing, each moving on its own planted edit; its subjects are `README.md` and `ARCHITECTURE.md`,
+neither of which this commit changes. `cargo fmt --all --check` exits 0. The five run logs are at
+`~/tmp/lucia-cod-live-default-20261219T192112Z/`, 24K of host scratch outside this repository. No bundle
+build ran: the only compiles were the two example targets, once against this checkout's warm `target/` and
+once cold into the instrument's own scratch on `/`, which read 195,642,953,728 B available at 19:22:09Z
+while the drive read 1,393,991,680 B at 99% used.
+
+### What no read here proves
+
+The default port is a host fact about the operator's gateway, not a rule this crate grades, and no offline
+instrument can reach it: `tools/cod-live-read.sh` is absent from `npm run check` and from every CI job, and
+`tools/doc-claims-test.mjs:98-99` takes `README.md` and `ARCHITECTURE.md` as its subjects. A host with no
+gateway on `47834` reads the same exit 1 with the absent-route finding, which is the correct report and is
+not a pass. The gateway still serves a document whose digest is not published, the digest cell is still
+graded only when the caller supplies `COD_PIN`, a conductor resolution still needs the share key no file in
+either repository holds, and the derive tool's canonical source still names a version-3 file this crate
+refuses. The read of the commit carrying this section is owed to the filing after it.

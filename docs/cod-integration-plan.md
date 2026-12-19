@@ -457,6 +457,28 @@ printed fewer cells than the instrument had run and named nothing that was missi
 read is now its own block gated on whether the reader produced any reading, with two named skip
 reasons, and all three mutants then read the same 8 graded.
 
+The endpoint the instrument defaults to was wrong until 2026-12-19T19:20Z, and the read of it is
+`tools/cod-live-read.sh:49`. It named `127.0.0.1:47832`, copied from `tools/qns-live-read.sh:24`, where
+that port is the node serving `/qns/records`. Measured on the tree before the change, a run naming no
+`COD_GATEWAY` read exit 1 with `GET /cod/registry.json answered 400 with 66 bytes`, 1 of 3 graded cells
+failed and 4 named as not reached, while the same script with `COD_GATEWAY=http://127.0.0.1:47834` read
+exit 0 with 7 cells agreeing and 2 not reached. Every recorded run of the gateway in this plan and in the
+log is stated as being against `127.0.0.1:47834` — the task #47 section's own words at `WORKLOG.md:2186` —
+which under that default could only mean naming `COD_GATEWAY`, so the published one-command form reported a
+transport finding about a service that is not the gateway.
+
+The default is now the gateway's port. `npm run cod:live` was re-run on the changed tree with
+`CARGO_TARGET_DIR`, `COD_GATEWAY` and `COD_PIN` all absent from the environment: exit 0, 7 cells agree
+and 2 not reached and named (the digest-pin cell, and the absent-path control that cell 1's own 200
+makes unreachable), and no scratch directory survives the run — `ls -d /tmp/lucia-cod-live.*` reads
+nothing afterwards, which is the script's own `trap` at `tools/cod-live-read.sh:58` and not a cleanup
+done by hand. The override in the other direction still reads exit 1,
+and its control cell still attributes the refusal — `127.0.0.1:47832` answers `/cod/registry.json` and an
+unregistered path with the same 400 and the same `not_a_site_path`, which is the absent-route shape — so
+what that run prints is the absence of a gateway at the endpoint named, not the absence of a reading. The
+file goes from 296 to 299 lines, 5 insertions over 2 deletions, `sh -n` exits 0 on it and its sha256 reads
+`7255d61029a22c5dfdb67a5b9d647024ea65428e2d0ea75393150e9952b9fd65`.
+
 What no read here proves has narrowed to one item. The crate's rules are now read against the live
 service by the crate that owns them, and a conductor resolution still needs the share key the
 operator carries, which no file in either repository holds.
@@ -534,7 +556,7 @@ a10 landed is what makes that absence visible rather than silent.
 | a19 | `tools/cod-rows-local.sh`: a read over the tracked paths with a control planting two files | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 | the Rust path's own rows | `cargo test -p browser-shell --locked` and the four mutants in `tools/shell-mutants.sh` | this machine |
-| the live read | `tools/cod-live-read.sh`, run as `npm run cod:live`: the route, the parse, the byte count the fetch wrote against the count the probe read, the digest pin, the reading `fetch_registry` itself makes of the gateway and the two probes' agreement over it, with three control cells — one per reading, and one handing the crate's reader a non-loopback URL | wherever the operator's gateway runs; not in `npm run check`, matching `parity:qns:live` |
+| the live read | `tools/cod-live-read.sh`, run as `npm run cod:live`: the route, the parse, the byte count the fetch wrote against the count the probe read, the digest pin, the reading `fetch_registry` itself makes of the gateway and the two probes' agreement over it, with three control cells — one per reading, and one handing the crate's reader a non-loopback URL. Its default endpoint is the gateway on `127.0.0.1:47834`, and `COD_GATEWAY` overrides it | wherever the operator's gateway runs; not in `npm run check`, matching `parity:qns:live` |
 
 The a16 read requires the command's body to call `browser_shell::cod_outcome`, and `npm run
 test:codfront` is the chain that runs the example and the Node test. The four mutants are
