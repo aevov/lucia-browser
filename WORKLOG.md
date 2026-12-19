@@ -2667,3 +2667,73 @@ either runner connects to `127.0.0.1:47834`, so the live read stays a host-local
 `docs/release-checklist.md` section 7's two repository settings and its branch-protection read-back remain
 the owner's, `v0.1.0` remains the only release line cut, and the derive tool's canonical source still names
 a version-3 file this crate refuses.
+
+## 2026-12-19 — the fold panel plan, and the CI read of `b5cf227` (task #49)
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50535501392 | `b5cf227` | 1 | push | completed | success | 11 | 0 | 2026-12-19T20:24:01Z | 2026-12-19T20:29:05Z |
+
+5 minutes 4 seconds, no job on a second attempt, the not-success name list empty and
+`gh run watch 50535501392 --exit-status` exiting 0.
+
+### What the plan was written against
+
+`docs/fold-panel-plan.md` is 182 lines and is the only path that commit carries. Its two load-bearing reads
+are both in the node's own source. `cr8-client-rs/src/server.rs` maps `/` to `panel_html` at `:293` and
+declares the fold routes beside it — `/q3-tier-status` `:314`, `/q3-fold-weights` `:315`, `/q3-rotate` `:316`,
+`/upload` `:295`, `/upload-status` `:296`, `/upload-jobs` `:297` and `DELETE /upload-jobs/:job_id` `:331` — so
+the panel page and the fold are one loopback server on 47832 (`:28`, bound at `:244`), not two services.
+`cr8-client-rs/src/q_cors.rs:153-154` admits an origin only when the scheme is `http`, the host is
+`127.0.0.1` or `localhost` and the port is 47832, which is why the plan puts the request in `shell/src`
+rather than in the page. The three byte-moving routes are gated (`:624`, `:1275`, `:1333` through
+`bare_refusal` at `:590`) and the two fold-status handlers read only `State`, so phase 1 needs no session
+token. Live reads at 2026-12-19T20:32:50Z, taken without starting a fold: `/q3-tier-status` answers 200 with
+6 connected orbitals, `lastFoldTs` 0 and `shardCount` 0 on every orbital, and `/upload-jobs` answers 200 with
+`{"count":0,"jobs":[],"ok":true}`. `POST /q3-fold-weights` was not called, because it starts work on the
+owner's node. The panel page itself is `~/.cr8os/panel/index.html`, 3,855 lines, whose fold button is at `:823`
+and whose `q3FoldWeights` handler fetches `http://localhost:47832/q3-fold-weights` at `:3128`.
+
+The absence read: `git grep -in -E 'cr8panel|cr8-panel|cr8gui' -- .` returns 0 lines over tracked paths, while
+24 lines name `cr8-client` as the mesh transport. So this is new surface, not a repair of a claim the
+repository already makes.
+
+### The build the owner can run today, and what was read on it
+
+No local build was run. The deb was taken from CI: artifact `lucia-deb` of run 50530169476, 2,750,202 B,
+sha256 `f6714bcdadf11128caf79e0ea0103d77d33e5dbb658ed3a8673b6be628309717`, carrying `usr/bin/lucia-browser`
+at 6,993,568 B with sha256 `657920524e01136bd07343dc56882c4e59c413992bd7adf1ae2bf1022b21b867` — the digest
+three earlier runs also produced. `ldd` on that binary prints no `not found`, `libwebkit2gtk-4.1-0` 2.52.6 is
+installed, and the three loopback services the page uses are listening: 47832 (`cr8-client`, pid 1929631),
+47833 (`cr8-qproxy`, pid 1655) and 47834 (the COD gateway, pid 2912848).
+
+The extracted binary was run on display `:0` at 20:26:51Z. It stayed up (pid 3299534, 183,504 KB resident)
+with an empty stderr log, and `wmctrl -lp` listed a window named `Lucia`. The captured frame shows the tab
+strip, the `ADDRESS` row with `Open`, `Back`, `Forward` and `Reload`, the `ACL PROGRAM` row with `Run`, the
+`CONDUCTOR` row with `GATEWAY`, `REGISTRY DIGEST`, `SHARE KEY` and `Resolve`, and the `MESH` grid — which is
+the surface the owner's report of 2026-12-18 did not have, because `/usr/bin/lucia-browser` is the 2026-12-15
+v0.1.0 binary and names neither `render/nav.js` nor `render/cod.js`.
+
+What this section does not verify is the address row driven from the desktop. `xdotool windowactivate`,
+`windowfocus`, a pointer click inside the address field and `type` plus `Return` left the rendered state
+unchanged, and `gnome-screenshot -w` returned a byte-identical PNG (md5 `d09af636d6c00fbc910ab6eed34835a7`)
+for two captures 45 seconds apart, so that capture path cannot tell a stale frame from an unchanged one. The
+owner's Chrome session was active on the other monitor, so further focus-stealing was stopped rather than
+pursued. The mesh path itself is measured from this host outside the app: `curl -x http://127.0.0.1:47833`
+fetched `http://cr8panel.q/` at 200 over 136,860 B and `http://aevov.q/` at 200. Whether the same fetch
+happens when a person types into Lucia's `ADDRESS` row is a read the next section owes, and it needs the
+owner's own keystrokes or a capture path that is not cached.
+
+Installing the deb is the owner's: it replaces the root-owned `/usr/bin/lucia-browser`. The command is
+`pkexec dpkg -i ~/tmp/lucia-deb-use-20261219T2026Z/art/Lucia_0.1.0_amd64.deb`, and the trial process above
+was left running so the window is on the desktop now.
+
+### What no read here proves
+
+The plan settles no code path: sections 3 to 6 of `docs/fold-panel-plan.md` are proposals graded by
+instruments that do not exist yet, and its section 9 names the three decisions that are the owner's. Nothing
+here grades a conductor resolution, which needs the share key no file in either repository holds, and no CI
+job reaches 47832 or 47833. The CI read of `2aa8de6` and of the commit carrying this section are owed to the
+filing after it.
