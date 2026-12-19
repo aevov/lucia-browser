@@ -23,6 +23,7 @@
         "lint": "cargo clippy --workspace --all-targets --locked -- -D warnings",
         "test": "cargo test --workspace --locked",
         "test:cod": "cargo test -p cod-client --locked && cargo test -p cod-client --locked --features gateway",
+        "cod:live": "sh tools/cod-live-read.sh",
         "test:qns": "cargo test -p qns-client --locked",
         "parity:qns": "sh tools/qns-parity-local.sh",
         "parity:qns:live": "sh tools/qns-live-read.sh",

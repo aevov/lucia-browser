@@ -370,8 +370,30 @@ the operator's checkout. What a live read needs, recorded rather than done, is a
 starts, a digest the operator carries — which section 3's ruling has them type into the window — and
 an instrument of the shape `tools/qns-live-read.sh` already holds: cells that agree, a count, and a
 finding for the cell that does not, with no hostname printed. Row a13's instrument and section 8's
-table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
-registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
+-table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
+-registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
+-
+-The instrument half of that need is built, as of 2026-12-19: `tools/cod-live-read.sh`, run as
+-`npm run cod:live`, in the shape `tools/qns-live-read.sh` holds — cells that agree, a count, a finding
+-for the cell that does not, and no hostname, cip, domain, address or digest printed. It grades four
+-things: that the route answers and how many bytes it sent, that this crate parses what it sent, that
+-the byte count the probe read equals the count the fetch wrote, and that a digest pin the caller
+-carries is compared against those bytes. Two control cells keep those readings attributed: an
+-unregistered path is compared against cell 1's own refusal, so a route that exists and refuses cannot
+-be read as an absent route, and the fetched bytes are graded under a pin that is certainly wrong
+-before the caller's pin is graded, so a passing pin is not read from an ungraded path. The gateway and
+-the operator's digest remain the two needs this repository cannot supply, and a run against a node
+-that serves no registry therefore reports the absent-route finding and names the cells it did not
+-reach. It is not in `npm run check`, matching `parity:qns:live`.
+-
+-The second re-read, on 2026-12-19T17:16Z, is sharper than the first about what the node answers.
+-`GET /cod/registry.json` returns 400 with a 66-byte body that names the router's own label for it —
+-`not_a_site_path` — and a path certainly not registered returns the same 400 with the same label, so
+-the refusal is the absent-route shape rather than a route that exists and refuses. `/cod`, `/cod/`,
+-`/cod/registry`, `/cod/registry.jsonx` and `/cod/status` return the same shape, and `/qns/records`
+-still returns 200 on the same listener. That is the finding `tools/cod-live-read.sh` reports on this
+-host today, and it is a transport finding about the operator's gateway, not a rule this crate
+-breaks.
 
 The rule that refused the operator's document, measured on 2026-12-19 with
 `cargo run -p cod-client --example registry-probe --locked -- <document>` over the document the
@@ -442,6 +464,7 @@ a10 landed is what makes that absence visible rather than silent.
 | a19 | `tools/cod-rows-local.sh`: a read over the tracked paths with a control planting two files | this machine |
 | the compile half | the `bundle` job of `.github/workflows/ci.yml` | the runner |
 | the Rust path's own rows | `cargo test -p browser-shell --locked` and the four mutants in `tools/shell-mutants.sh` | this machine |
+| the live read | `tools/cod-live-read.sh`, run as `npm run cod:live`: the route, the parse, the byte count the fetch wrote against the count the probe read, and the digest pin, with one control cell per reading | wherever the operator's gateway runs; not in `npm run check`, matching `parity:qns:live` |
 
 The a16 read requires the command's body to call `browser_shell::cod_outcome`, and `npm run
 test:codfront` is the chain that runs the example and the Node test. The four mutants are
@@ -456,6 +479,17 @@ never built the bundle. `npm run test:codfront` runs it after `tools/cod-front-l
 carries the pair between `test:webview` and `test:nav`. The table follows the pattern
 `docs/navigation-plan.md` section 8 names: each row is read by a named instrument, and the one read
 that cannot run here says so and names where it runs instead.
+
+`tools/cod-live-read.sh` is the one entry that reads a service rather than text, so it is absent from
+`check` and from every CI job, matching `parity:qns:live`. Its six cells were read on 2026-12-19
+against two temporary loopback listeners serving this crate's own public synthetic fixture from
+`crates/cod-client/src/gateway.rs`, and once against the running node. The fixture cases prove each
+branch: the route answering with a document that parses and the pin passing, the same bytes under a
+certainly-wrong pin reporting a mismatch, a document carrying `cip-a--b` reporting `bad-cip` with the
+pin cell named as not reached, a `COD_PIN` that is not 64 hex reporting that it is not a digest, and
+no pin at all naming the verification cell as not reached rather than reporting a pass. The live case
+reports the absent-route finding and names the two cells it did not reach. Each run's exit code and
+verdict line are in the `WORKLOG.md` row for this increment.
 
 ## 9. What landed, and what was read after it
 

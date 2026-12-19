@@ -1732,3 +1732,105 @@ is made by it: the deb was downloaded and extracted, not installed, and section 
 `docs/cod-integration-plan.md` still records that nothing serves `/cod/registry.json` over loopback on
 this host. That the two extracted trees are byte-identical says the second commit did not change the
 program. It does not say the program is correct, and no row in this section grades it.
+
+## 2026-12-19 — the COD live-read instrument, and the node it reads today (task #43)
+
+`docs/cod-integration-plan.md` section 7 records what a live conductor read needs and names the shape
+the instrument must hold: cells that agree, a count, a finding for the cell that does not, and no
+hostname printed. That instrument did not exist. This section lands it, reads it over six cases, and
+files what the running node answers. Four paths change. `tools/cod-live-read.sh` is new at 205 lines
+and sha256/16 `871ca16c07ada1b4`. `package.json` gains one script, `cod:live`, and gains no entry in
+`check`, matching `parity:qns:live`. `docs/cod-integration-plan.md` gains the section 7 paragraph, the
+section 8 table row and the paragraph under that table. `CONTRIBUTING.md` step 2 names the run and what
+it prints. `sh -n` and `dash -n` both read clean over the script.
+
+### What each cell grades, and what each control is for
+
+Cell 1 reads the route and the byte count it sent. Its control fetches a path that is certainly not
+registered and requires the same status and the same label from the refusal body, which separates "this
+gateway holds no `/cod` route" from "a `/cod` route exists and is refusing this request". Without that
+control a 400 would be read as the second case and reported as a defect in the document. Cell 2 runs
+`crates/cod-client/examples/registry-probe.rs` over the bytes the route served and requires the parse to
+read `pass`, then compares the byte count the probe read against the count curl wrote, so a truncated
+fetch cannot be read as a document that parses. Cell 3 re-reads the same bytes under a pin that is
+certainly wrong and requires `refused` before the caller's own pin is graded, which separates "the pin
+passed" from "the pin was not graded at all"; it then grades `COD_PIN` as 64 lowercase hex and reads one
+of the probe's four pin states.
+
+The gateway's authority is graded nowhere in the script, and that is deliberate. The loopback rule is
+`cod_client::gateway::fetch_registry`'s, and `crates/cod-client/src/gateway.rs` grades it with
+`a_remote_host_is_refused_when_the_url_is_parsed` and `localhost_and_the_ipv6_loopback_address_are_accepted`.
+The first draft of this instrument carried its own shell `case` pattern over the gateway URL to read
+that rule. It did not match a URL carrying a port, so the first live run failed that cell wrongly, and
+the patch was not a wider pattern: a second copy of the rule in a place no crate read grades is a rule
+that can drift from the one the crate enforces. The cell was removed and replaced with the comment
+naming the two rows that grade it. The script does not call `fetch_registry`, so an authority it accepts
+is an authority the crate's reader would refuse, and the script says so.
+
+### The six cases
+
+Cases (a) to (e) ran against two temporary loopback listeners serving documents derived from the
+crate's own public synthetic `REGISTRY` fixture in `crates/cod-client/src/gateway.rs` — three conductors
+with the cips `cip-a`, `cip-b` and `cip-c`, 625 bytes, no `ring`. Case (d) is that fixture with one cip
+written as `cip-a--b`, 628 bytes. Case (f) ran against the node on `127.0.0.1:47832`. Each run's exit
+code was read as well as its verdict line.
+
+| Case | Verdict line | Exit |
+| --- | --- | --- |
+| (a) a document that parses, no pin | PASS: 4 cell(s) agree with the gateway, and 2 cell(s) not reached and named above | 0 |
+| (b) the fixture's own sha256 as the pin | PASS: 5 cell(s) agree with the gateway, and 1 cell(s) not reached and named above | 0 |
+| (c) a pin that is certainly wrong | FAIL: the served bytes do not match the digest the caller carries | 1 |
+| (d) one cip carrying a doubled hyphen | FAIL: the document does not parse, refused with `bad-cip`; the pin cell named as not reached | 1 |
+| (e) `COD_PIN` set to `nope` | FAIL: not 64 lowercase hex, so not a digest this crate can compare | 1 |
+| (f) the running loopback node | FAIL: answered 400 with 66 bytes, so no document was read; two cells not reached | 1 |
+
+Two readings came out of building case (d), and both are in the landed script. The first is a dependency
+defect the case found: cell 3 ran whenever the route opened, so a document that fails to parse made the
+certainly-wrong control read `accepted` rather than `refused` — the probe maps any non-digest error with
+a pin present to `accepted` — and the run reported a pin mismatch for a document that had no verified
+reading to mismatch against. A `parsed` flag now gates cell 3, and the case reports the parse failure
+with the pin cell named as not reached. The second is that the control's own value is derived at run
+time from bytes the instrument did not fetch, so it is not a constant that could be copied into the
+fixture; and case (b)'s pin is the fixture's sha256 computed by the harness, which grades the
+verification rule and says nothing about the operator's release record, since no operator digest was
+supplied to any case.
+
+### What the running node answers
+
+At 2026-12-19T17:16Z the listener on `127.0.0.1:47832` is `cr8-client` at pid 1929631 and
+`systemctl --user is-active cr8-client` reads active, with `cr8-qproxy` at pid 1655 on `127.0.0.1:47833`.
+`GET /cod/registry.json` answers 400 over a 66-byte body naming the router's own label for it,
+`not_a_site_path`, and a path certainly not registered answers the same 400 with the same label.
+`/cod`, `/cod/`, `/cod/registry`, `/cod/registry.jsonx` and `/cod/status` all answer the same shape, and
+`/qns/records` still answers 200. Section 7's earlier re-read at 02:08Z stated that the node registers
+no route under `/cod`; this read is sharper about what it answers instead of what it does not register,
+and both stamps are in section 7. Case (f) is that finding reported by the instrument: one graded cell
+failing, the control cell agreeing, and the two document cells named as not reached. That is a transport
+finding about the operator's gateway, not a rule this crate breaks.
+
+### The gates, and the space
+
+`npm run test:names` reads PASS over 4 rows with its self-test at 4 breaks, and the register scan over
+the four changed paths reads 0 matching lines for each of the 7 entries, printed as counts only so no
+entry is reprinted. `npm run test:docs` reads PASS over 9 rows with its self-test at 8 breaks, which
+includes `the-manifest-carries-every-script-the-readme-names`: the new script is in the manifest and not
+in the README, and that row grades the README's direction. `npm run check` was not run; the change adds
+no Rust, no renderer and no bundler input, and the two gates that read text are the two above.
+
+The harness's two listeners are stopped and no process matching the harness name remains; that read was
+taken with a command that does not match its own wrapper, after an earlier `pkill -f` in this session
+terminated the command carrying it. Scratch stayed outside the repository, under `~/tmp/`, and the trap
+in the script removes its own directory. `df -B1 --output=avail` in the same command as the
+2026-12-19T17:27:35Z stamp reads 202,463,424,512 B on `/` and 1,398,001,664 B on the drive, whose
+source device reads `/dev/sda1`; the drive was read and not written, and the cargo target the six cases
+used was set to a directory under host scratch.
+
+### What is owed, and what is not proved
+
+The CI read of this commit is owed to the next filing, as every landing here is. The instrument has not
+been run against a gateway that serves the operator's registry, because none serves one on this host, so
+case (b) proves the verification rule over a synthetic document and no figure in this section is a read
+of a conductor identity. The four front-end gates — `tools/tab-list-local.sh`,
+`tools/document-webview-local.sh`, `tools/cod-front-local.sh` and `tools/nav-front-local.sh` — still run
+on no push; giving one of them a CI job is a change to `.github/workflows/ci.yml`, which is not this
+lane's to make unasked.
