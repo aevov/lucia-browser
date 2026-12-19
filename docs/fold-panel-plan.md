@@ -37,64 +37,90 @@ between the page the owner saw on 2026-12-18 and the page this plan starts from.
 
 The panel and the fold share one server: the node. Its routes are declared in
 `cr8-client-rs/src/server.rs`, and the panel page is served by that same node — `:293` maps `/` to
-`panel_html`, whose candidate files are listed at `:450-459`, the operator's copy being
+`panel_html`, whose candidate files are listed at `:389-396`, the operator's copy being
 `~/.cr8os/panel/index.html` (3,855 lines, title at `:6`). The fold button on that page is `:823`, and its
 handler `q3FoldWeights` at `:3124` fetches `http://localhost:47832/q3-fold-weights` at `:3128`. So Lucia is
 not integrating with a separate service; it is calling the routes the panel already calls.
 
-| Route | Declared | Handler | Session needed | What it returns |
-| --- | --- | --- | --- | --- |
-| `POST /upload` | `:295` | `:617` | yes, gate at `:624` | `{ok, jobId}`; the job then reads `receiving` then `folding` (`:710`, label `:715`) |
-| `GET /upload-status` | `:296` | `:793` | no | one job's `status`, `percent`, `label`, `merkle` |
-| `GET /upload-jobs` | `:297` | `:815` | no | `{ok, count, jobs[]}` |
-| `DELETE /upload-jobs/:job_id` | `:331` | — | no | drops the job and its checkpoint files |
-| `GET /q3-tier-status` | `:314` | `:1806` | no | `totalFolds`, `totalShards`, `totalMoth`, `totalQueen`, `totalMother`, `totalEmpress`, `totalBytesFolded`, `lastFoldTs`, `rotationCount`, `connectedOrbitals`, `totalOrbitals`, `orbitals[]` |
-| `POST /q3-fold-weights` | `:315` | `:1859` | no | `foldId`, `status`, `inputSize`, `mothCount`, `queenCount`, `motherCount`, `empressCount`, `shardCount`, `modelsFolded`, `note`; or `ok:false` with the node's own untrained-weights message |
-| `POST /q3-rotate` | `:316` | `:1900` | no | the rotation result |
+Every line below is read at the `cr8-client-rs` checkout this host builds the running node from: server.rs
+3,575 lines, sha256 prefix `9efd9f6d44ce`, mtime 2026-12-02T14:37:36Z. Cite that tree, not another copy of
+the crate: three exist on this host and they differ by over a thousand lines, so an unqualified `server.rs`
+line number is not reproducible.
 
-The two byte-moving routes are gated: `upload` at `:624`, `retrieve` at `:1275` and `get_file` at `:1333`
-all answer through `bare_refusal` (`:590`), whose detail text at `:596` is "this route moves file bytes;
-present a session this node can name, or ask it under a site prefix". The fold-status and fold-weights
-handlers read only `State(state)`, so they need no token.
+| Route | Declared | Handler | Credential on the bare route | What it returns |
+| --- | --- | --- | --- | --- |
+| `POST /upload` | `:295` | `:544` | refused only if a credential is presented and the node cannot name it (`:550`) | `{ok, jobId}`; the job is inserted at `:634` with `status` `folding` (`:637`), and `done`/`error` are the completed forms the list filter reads at `:754` |
+| `GET /upload-status` | `:296` | `:720` | none read — `State` and `Query` only | one job's `status`, `percent`, `label`, `merkle` |
+| `GET /upload-jobs` | `:297` | `:742` | none read | `{ok, count, jobs[]}`, and jobs older than 60 s are dropped at `:752` |
+| `DELETE /upload-jobs/:job_id` | `:331` | `:2319` | none read | removes the job and `std::fs::remove_file`s its temp upload at `:2340` |
+| `GET /q3-tier-status` | `:314` | `:1748` | none read | `totalFolds`, `totalShards`, `totalMoth`, `totalQueen`, `totalMother`, `totalEmpress`, `totalBytesFolded`, `lastFoldTs`, `rotationCount`, `connectedOrbitals`, `totalOrbitals`, `orbitals[]` |
+| `POST /q3-fold-weights` | `:315` | `:1801` | none read | `foldId`, `status`, `inputSize`, `mothCount`, `queenCount`, `motherCount`, `empressCount`, `shardCount`, `modelsFolded`, `note`; or `ok:false` with the node's own untrained-weights message at `:1806` |
+| `POST /q3-rotate` | `:316` | `:1842` | none read | the rotation result; it moves about 10% of shards across the ring (`:1843`) |
+
+`BYTE_PATHS` at `:466` names five routes — `upload`, `upload-status`, `upload-jobs`, `retrieve`, `file` — and
+the comment at `:462-465` says the last two of the first three carry the gate on the site form only. On the
+bare loopback route the gate is `byte_path_refusal(false, …)` at `:482-489`, applied in `upload` at `:550`,
+`retrieve` at `:1201` and `get_file` at `:1259`, and it returns `None` for `Anonymous` at `:487`. So an ask
+that presents nothing is served, and only `Unresolvable` — a token the node could not name — is refused with
+`session_expired` through `bare_refusal` (`:517`), whose detail text at `:523` is "this route moves file
+bytes; present a session this node can name, or ask it under a site prefix". The fold-status, fold-weights,
+rotate, jobs-list and delete handlers take no headers at all, so they need no credential.
 
 The fold itself is library code in the node, not in this repository: `grm_fold` at
 `cr8-client-rs/src/fold.rs:70`, `fold_tier` at `:334`, `fold_range` at `:452`, over a 2 MiB disk-tier
 threshold at `:17`, writing checkpoints into `std::env::temp_dir()/cr8os-fold` at `:216`.
 
 Two transport facts govern where Lucia's half of the call can live. The node binds loopback only
-(`server.rs:28` names port 47832, `:244` binds `[127.0.0.1]`). And its CORS allowlist admits an origin only
-when the scheme is `http`, the host is `127.0.0.1` or `localhost`, and the port is 47832
-(`cr8-client-rs/src/q_cors.rs:153-154`).
+(`server.rs:28` names port 47832, `:244` binds `[127, 0, 0, 1]`). And the node's cross-origin answer is one
+function: `q_cors::allows` at `cr8-client-rs/src/q_cors.rs:158-166` admits an `Origin` when it is a loopback
+`http` origin on the node's own port (`:153-154`; the port is `CR8_CLIENT_PORT` else `DEFAULT_NODE_PORT`
+47832, `:38` and `:112-115`), or a `chrome-extension`/`moz-extension` origin (`:128-135`), or the `http`
+origin of a `.q` site the node serves (`:141-142`), or a name in the operator's configured list (`:165`). The
+shipped bundle registers its assets under the `tauri` scheme, so the page's own origin is
+`tauri://localhost`: `split_origin` yields scheme `tauri`, and the two `http`-requiring branches fail on it.
+That is the citation behind Decision A, and the live read in section 8 prints the status the node returns for
+a renderer-originated ask rather than leaving the refusal to be inferred.
 
 Measured on the running node at 2026-12-19T20:32:50Z, without triggering a fold: `GET /q3-tier-status` answers
 200 with `connectedOrbitals` 6, `lastFoldTs` 0 and `shardCount` 0 on every orbital; `GET /upload-jobs`
-answers 200 with `{"count":0,"jobs":[],"ok":true}`. Both reads needed no token, which is the table's
-"session needed" column confirmed rather than inferred. `POST /q3-fold-weights` was not called: it starts a
-fold on the owner's node, and that is the owner's to trigger.
+answers 200 with `{"count":0,"jobs":[],"ok":true}`. Both asks carried no credential, which is the table's
+"Credential on the bare route" column confirmed rather than inferred. `POST /q3-fold-weights` was not called:
+it starts a fold on the owner's node, and that is the owner's to trigger.
 
 ## 3. The three decisions the API forces
 
-Decision A: the call lives in the shell, not in the page. The CORS rule quoted above admits loopback
-origins on 47832 and nothing else, so a `fetch` from the Tauri webview's own origin is refused by the node
-before it answers. It also keeps the session token out of the renderer, which is where the conductor form
-already put that boundary (`src/render/cod.js:23-24`). The new code therefore follows the `navigate`
-shape: the page invokes a command, `shell/src` performs the request and returns a string the renderer
-paints. This tree already hand-rolls loopback HTTP twice over — `crates/qns-client/src/proxy.rs:23,247,271`
-and `crates/cod-client/src/gateway.rs:105,112` — so the fold client adds no dependency and reuses the
-`MAX_RESPONSE_BYTES` discipline at `crates/qns-client/src/proxy.rs:45`.
+Decision A: the call lives in the shell, not in the page. The four branches of `allows` do not name the
+bundle's own origin, so a `fetch` from the `tauri://localhost` webview is answered without an
+`Access-Control-Allow-Origin` header and the browser withholds the body. It also keeps any credential out of
+the renderer, which is where the conductor form already put that boundary (`src/render/cod.js:23-24`). The
+new code therefore follows the `navigate` shape: the page invokes a command, `shell/src` performs the request
+and returns a string the renderer paints. This tree already hand-rolls loopback HTTP twice over —
+`crates/qns-client/src/proxy.rs:23,247,271` and `crates/cod-client/src/gateway.rs:105,112` — so the fold
+client adds no dependency and reuses the `MAX_RESPONSE_BYTES` discipline at
+`crates/qns-client/src/proxy.rs:45`.
 
-Decision B: "fold" is two operations and they are not the same risk. The weights fold sends no file bytes,
-needs no token and returns tier counts; the file fold streams a document to `POST /upload`, needs a named
-session, and writes checkpoints under the node's temp directory. Phase 1 ships the weights fold and the
-tier read. Phase 2, the file fold, is separated because of section 7's storage read: `/dev/sda1` measured
-0 B available at 2026-12-19T20:15:00Z and 1,011,068,928 B at 20:19:45Z, and that is the volume holding
-`/mnt/cr8os-data/tmp/cr8os-fold`, where 382,218,240 B of checkpoints already sit.
+Decision B: "fold" is two operations and they are not the same risk. The weights fold sends no file bytes and
+returns tier counts; `perform_tier3_fold` at `q3_manager.rs:272` works over in-memory chunks, and the file
+carries no `fs::write`, `File::create` or `temp_dir` call in its 490 lines, so phase 1 writes nothing to disk.
+The file fold is the other case: it streams a document to `POST /upload`, the node writes it under its temp
+directory, and the fold library spills checkpoints into `std::env::temp_dir()/cr8os-fold` once a residual is
+over the 2 MiB threshold (`fold.rs:164`, path at `:216`). Phase 1 ships the weights fold and the tier read.
+Phase 2, the file fold, is separated on two reads: the bare route needs no credential at all
+(`server.rs:487`), so the ask is not gated by anything Lucia could add, and the volume those checkpoints land
+on measured 0 B available at 2026-12-19T20:15:00Z and 1,011,068,928 B at 20:19:45Z, holding
+`/mnt/cr8os-data/tmp/cr8os-fold` where 382,218,240 B of another lane's checkpoints already sit. A fold that
+cannot write is a fold that fails midway, and it fails on the owner's node.
 
-Decision C: where a token comes from, if phase 2 lands. The owner's ruling of 2026-12-18 on the registry
-digest governs by analogy: the operator types it into the window for that session, the shell holds it for
-one request, and it is never stored, never logged and never printed. The token-free alternative — asking
-under a site prefix — would put a mesh site label into a tracked file of a public repository, which the
-name register in `tools/check-no-operator-name.sh` exists to refuse.
+Decision C: which routes Lucia offers, given that six of the seven above read no credential. `POST /q3-rotate`
+(`server.rs:1842`) moves about 10% of the shard ring per call, `POST /q3-fold-weights` starts a fold, and
+`DELETE /upload-jobs/:job_id` (`:2319`) removes a file from disk at `:2340`. None of them asks who is asking.
+So the surface Lucia compiles in is the whole answer to "can a page fold my node": phase 1 takes
+`GET /q3-tier-status` and `POST /q3-fold-weights` only, and the gate row f10 below refuses a shell that can
+reach a third route. Where a token would come from, if the owner later wants the authenticated site form, is
+the owner's ruling of 2026-12-18 on the registry digest applied by analogy: typed into the window for that
+session, held for one request, never stored, never logged, never printed. The alternative — asking under a
+site prefix — would put a mesh site label into a tracked file of a public repository, which the name register
+in `tools/check-no-operator-name.sh` exists to refuse.
 
 ## 4. What the front-end may print, and what it must not
 
@@ -143,6 +169,7 @@ refuses, in the form `tools/cod-front-local.sh` already uses.
 | f7 | an orbital's `domain` and `qpid` never reach a printed line, over a fixture that carries both | let one label through |
 | f8 | `ok:false` from the node prints the node's own message and no count is invented | substitute a local error string |
 | f9 | the two commands are registered and reachable in the handler list | remove one from `generate_handler!` |
+| f10 | the shell's path set is exactly `q3-tier-status` and `q3-fold-weights`: a literal search of `shell/src/fold.rs` finds those two route names and neither `q3-rotate` nor `upload` nor `upload-jobs` | add a third route to the shell's path table |
 
 `tools/fold-live-read.sh` grades the same shapes against the running node and prints one line per cell with
 a verdict that sets the exit code: the tier read, the jobs-list read, the non-loopback control, and the
