@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 WPWakanda LLC
 #
-# Grade what README.md and ARCHITECTURE.md claim about the tree they are published beside.
+# Grade what README.md, ARCHITECTURE.md and the standing list in WORKLOG.md claim about the tree they
+# are published beside.
 #
 #   sh tools/check-doc-claims.sh
 #
-# Eleven cells, no compiler.
+# Twelve cells, no compiler.
 #
 # Cell 1 reads the count `tools/cod-rows-local.sh` prints. That script holds no figure for this gate
 # to compare against, so the count is taken from its own run and handed to the reader as
@@ -14,14 +15,17 @@
 # requires it to read one higher: a count this gate had pinned instead of read would answer the same
 # number in both cells and prove nothing.
 #
-# Cell 2 runs `tools/doc-claims-test.mjs` over the tree and requires all nine of its rows green.
+# Cell 2 runs `tools/doc-claims-test.mjs` over the tree and requires a green verdict for every row the
+# reader declares. The row names are read from the reader's own source rather than written here, so a
+# reader that gains a row does not turn this driver red for the wrong reason, and a declared row that
+# prints no verdict is reported instead of passing unseen.
 #
-# Cells 3 to 11 are the controls. Each copies the tree, runs the plant written for its row, requires
+# Cells 3 to 12 are the controls. Each copies the tree, runs the plant written for its row, requires
 # the plant to be visible in the copy, runs the reader there and requires the named row to fail and
 # no other row to move. A row that stays green on a copy carrying the edit it refuses is reported
 # rather than counted.
 #
-# The nine plants live in files written by quoted heredocs, not in strings passed to `eval`: two of
+# The ten plants live in files written by quoted heredocs, not in strings passed to `eval`: three of
 # them append a backticked path to a document, and a backtick inside a double-quoted `eval` argument
 # is a command substitution rather than the character the row grades.
 #
@@ -140,11 +144,30 @@ if [ "$tree_rc" -ne 0 ]; then
     echo "FAIL cell 2: the reader exited $tree_rc over the tree"
     fail=1
 fi
+# declared_names prints the row names the reader declares. A top-level declaration starts at column
+# 0; the `row(` call inside `pathRow` is indented and drops out, so one `pathRow` line is one row.
+declared_names() {
+    awk '/^row\("/ { sub(/^row\("/, ""); sub(/".*/, ""); print; next }
+         /^pathRow\("/ { sub(/^pathRow\("/, ""); sub(/".*/, ""); print }' \
+        "$REPO/tools/doc-claims-test.mjs"
+}
+
 tree_ok=$(grep -c '^ok   ' "$tree_out")
-if [ "$tree_ok" -ne 9 ]; then
-    echo "FAIL cell 2: the reader graded $tree_ok rows over the tree and this gate expects 9"
+declared=$(declared_names | wc -l | tr -d ' ')
+if [ "$declared" -lt 1 ]; then
+    echo "FAIL cell 2: no row declaration could be read out of tools/doc-claims-test.mjs, so this gate would grade nothing"
+    exit 1
+fi
+if [ "$tree_ok" -ne "$declared" ]; then
+    echo "FAIL cell 2: the reader graded $tree_ok rows over the tree and declares $declared in its own source"
     fail=1
 fi
+for name in $(declared_names); do
+    if ! grep -qE "^(ok   |FAIL )$name\$" "$tree_out"; then
+        echo "FAIL cell 2: the reader declares $name and printed no verdict line for it"
+        fail=1
+    fi
+done
 
 # ---------------------------------------------------------------- the plants
 
@@ -185,6 +208,18 @@ PLANT
 
 cat >"$scratch/plant-cod-front-count.sh" <<'PLANT'
 sed -i 's/grades eleven rows/grades ten rows/' README.md
+PLANT
+
+cat >"$scratch/plant-log-absence-claim.sh" <<'PLANT'
+awk '
+    !done && /^## What is not implemented$/ { insec = 1; print; next }
+    insec && /^## / {
+        print "8. The navigation surface is absent: no `src/render/`."
+        print ""
+        done = 1
+    }
+    { print }
+' WORKLOG.md >worklog-plant.md && mv worklog-plant.md WORKLOG.md
 PLANT
 
 # ---------------------------------------------------------------- cells 3 to 11
@@ -267,10 +302,14 @@ control the-row-count-the-readme-publishes-is-the-count-cod-front-prints \
     "$scratch/plant-cod-front-count.sh" \
     'grep -qF "grades ten rows" README.md'
 
+control the-log-calls-no-carried-path-absent \
+    "$scratch/plant-log-absence-claim.sh" \
+    'grep -qF "The navigation surface is absent" WORKLOG.md'
+
 # ---------------------------------------------------------------- verdict
 
 if [ "$fail" -eq 0 ]; then
-    echo "PASS document claims: README.md and ARCHITECTURE.md state the surface the tree holds, and each of the nine rows moves on the edit it refuses"
+    echo "PASS document claims: README.md, ARCHITECTURE.md and the standing list in WORKLOG.md state the surface the tree holds, and each of the $declared rows moves on the edit it refuses"
 else
     echo "FAIL document claims"
 fi

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 WPWakanda LLC
 //
-// Grade what README.md and ARCHITECTURE.md claim about the tree they are published beside.
+// Grade what README.md, ARCHITECTURE.md and the standing list in WORKLOG.md claim about the tree they
+// are published beside.
 //
 //   node tools/doc-claims-test.mjs [repo-root] [--cod-rows-ok=N]
 //
-// Nine rows. Each one names the edit that makes it fail, and tools/check-doc-claims.sh plants that
+// Ten rows. Each one names the edit that makes it fail, and tools/check-doc-claims.sh plants that
 // edit in a scratch copy, requires the named row to fail there and requires no other row to move,
 // so a row that cannot fail is reported rather than counted.
 //
@@ -34,6 +35,11 @@
 //    arrives from the driver, which runs that script; this reader holds no figure for it.
 // 9  the-row-count-the-readme-publishes-is-the-count-cod-front-prints
 //    fails when tools/cod-front-test.mjs gains or loses a row and README's figure stays.
+// 10 the-log-calls-no-carried-path-absent
+//    fails when the standing list in WORKLOG.md says a path is not in the tree and the tree holds it.
+//    Rows 2 and 3 read the opposite direction: a path a document names must exist. This row reads the
+//    claims that a path does not, which those two cannot grade, over the one section of the log that
+//    is written as a present-tense description of the tree rather than as a dated entry.
 //
 // No count in this file is a constant. Every figure is read off the file that carries it and
 // compared against the figure the document prints, so a gate that gains a row turns the document
@@ -483,6 +489,73 @@ row("the-row-count-the-readme-publishes-is-the-count-cod-front-prints", () => {
   const count = wordCount(printed[0][1]);
   if (count !== declared) {
     return `README.md prints ${count} rows and tools/cod-front-test.mjs declares ${declared}`;
+  }
+  return "";
+});
+
+const worklog = read("WORKLOG.md");
+
+/// The standing list at the head of the log: from its heading to the next `## ` heading. Everything
+/// below that is a dated entry describing the tree as it stood on its own date, so it is not read
+/// here; this section is written in the present tense and is the one a reader takes as current.
+function standingList(text) {
+  const heading = "## What is not implemented";
+  const at = text.indexOf(heading);
+  if (at < 0) {
+    return null;
+  }
+  const rest = text.slice(at + heading.length);
+  const next = rest.search(/^## /m);
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+/// Phrases the standing list uses to say a path is not in the tree. The list is short on purpose:
+/// "not a library export" and "is not vendored" deny a property of something the tree holds, and
+/// grading those as absence claims would refuse a true sentence.
+const ABSENCE_PHRASES = [
+  "is absent",
+  "are absent",
+  "no `",
+  "does not exist",
+  "do not exist",
+  "were removed",
+  "is not in this tree",
+  "are not in this tree",
+  "is not in this repository",
+  "are not in this repository",
+];
+
+row("the-log-calls-no-carried-path-absent", () => {
+  if (worklog === null) {
+    return "the tree holds no WORKLOG.md";
+  }
+  const section = standingList(worklog);
+  if (section === null) {
+    return "WORKLOG.md carries no `## What is not implemented` heading, so there is no standing list to read";
+  }
+  const carried = new Set();
+  let asserted = 0;
+  for (const sentence of section.split(/(?<=[.!?])\s+/)) {
+    if (!ABSENCE_PHRASES.some((phrase) => sentence.includes(phrase))) {
+      continue;
+    }
+    for (const match of sentence.matchAll(/`([^`\n]+)`/g)) {
+      const quoted = match[1].trim();
+      // isPathShape runs on the token as written: `src/` is a path and `src` is a word, so the
+      // trailing slash and the `:243` line suffix come off only after the shape test.
+      if (!isPathShape(quoted)) {
+        continue;
+      }
+      const token = quoted.replace(/:[0-9][0-9,-]*$/, "").replace(/\/+$/, "");
+      asserted += 1;
+      if (existsSync(join(root, token))) {
+        carried.add(`${token} (in "${sentence.trim().slice(0, 72)}…")`);
+      }
+    }
+  }
+  console.log(`note the-log-calls-no-carried-path-absent: ${asserted} path(s) the standing list asserts absent, ${carried.size} of them in the tree`);
+  if (carried.size > 0) {
+    return `${carried.size} path(s) called absent and carried by the tree: ${[...carried].join("; ")}`;
   }
   return "";
 });

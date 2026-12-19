@@ -63,9 +63,16 @@ Recorded here so the README and ARCHITECTURE can stay shorter than the truth.
    `crates/acl-interpreter/src/lib.rs:1096-1106` pins that they are placeholders.
 3. `Value::NeuralOutput` carries a fixed activation vector `[0.8, 0.6, 0.9, 0.7]`
    (`crates/acl-interpreter/src/lib.rs:836-839`). No inference runs in this crate.
-4. The browser shell is absent: no `src/`, no `src-tauri/`, so no window, tab or
-   canvas consumes `NaraRuntime::get_draw_queue`, and `cargo tauri build` has
-   nothing to build.
+4. Re-read 2026-12-19: the sentence this item carried since 2026-12-15 is withdrawn, because the
+   tree contradicts it. The shell exists — `src/`, `src-tauri/` and `shell/` are all in the tree —
+   and the engine's draw queue reaches the window through them. `Session::new` takes the queue handle
+   from `NaraRuntime::get_draw_queue` at `shell/src/session.rs:16`, `Session::draw_since` returns the
+   commands past a reader's cursor at `shell/src/session.rs:31`, the `draw_payload` command reads it
+   at `src-tauri/src/main.rs:212` and registers at `src-tauri/src/main.rs:373`, and `src/main.js:55`
+   paints that payload into the element `src/index.html:88` declares. What is still true of the queue
+   is that nothing drains it: `get_draw_queue` hands the handle out by value and the engine only
+   appends, so the cursor is the reader's only state and the second read of one run returns no
+   commands (`shell/src/session.rs:25-36`).
 5. Lucia verifies QNS signatures and never makes one. `qns-client` exposes
    `schnorr::verify_schnorr` and `schnorr::verify_record_span`; the BIP-340 signer
    its tests use is a test helper at `crates/qns-client/src/tests.rs:243`, not a
@@ -77,7 +84,7 @@ Recorded here so the README and ARCHITECTURE can stay shorter than the truth.
    private checkout through `CR8OS_PATH` and therefore runs on a maintainer host,
    not in CI.
 7. Blocked on the owner: publishing `qns-native` and the schemas under `specs/qns`
-   and `specs/htq`. The three layouts exist as a table in
+   and `specs/htq`, which are not in this repository. The three layouts exist as a table in
    `crates/qns-client/src/layout.rs`, and `tools/qns-parity-local.sh` compares
    those tables against the schema-generated fixture expectations, but it reads
    both directories from the private checkout, so the comparison runs on a
@@ -2909,3 +2916,72 @@ The proprietary side of the same ruling is not in this run. `aevov/luci-browser`
 `build/unit45-licensing-notice/about-render.log` — are local runs filed in that tree's Unit 45 record rather than
 CI results. `tauri bundle (deb)` in the table above builds this repository's own bundle, which holds neither
 engine. And the CI read of the commit carrying this section is owed to the filing after it.
+
+## 2026-12-19 — the standing list re-read, a tenth document row, and the CI read of `fae5f1c` (task #51)
+
+### What the log said and what the tree holds
+
+`## What is not implemented` is the one section of this log written in the present tense, so a reader takes it as
+current. Item 4 stated: "The browser shell is absent: no `src/`, no `src-tauri/`, so no window, tab or canvas
+consumes `NaraRuntime::get_draw_queue`, and `cargo tauri build` has nothing to build." That was the state on
+2026-12-15, when the section was written, and it is not the state now. `src/`, `src-tauri/` and `shell/` are all in
+the tree, and the engine's queue is read: `Session::new` takes the handle from `NaraRuntime::get_draw_queue` at
+`shell/src/session.rs:16`, `Session::draw_since` returns the commands past a cursor at `shell/src/session.rs:31`,
+the `draw_payload` command reads it at `src-tauri/src/main.rs:212` and registers at `src-tauri/src/main.rs:373`,
+and `src/main.js:55` paints that payload into the element declared at `src/index.html:88`. Item 4 now says that,
+keeps the half of the original that is still true — nothing drains the queue — and is 11 added lines for 4 removed.
+
+Item 7 gained the clause "which are not in this repository" after `specs/qns` and `specs/htq`. `ls specs` prints
+`No such file or directory`, so the clause is true, and it is what keeps the section carrying an absence claim the
+new row can read after item 4 stopped making one.
+
+### The tenth row
+
+`tools/doc-claims-test.mjs` gained `the-log-calls-no-carried-path-absent`. It reads the region between the
+`## What is not implemented` heading and the next `## ` heading, splits it into sentences, keeps a sentence only
+when it carries one of ten phrases (`is absent`, `are absent`, `` no ` ``, `does not exist`, `do not exist`,
+`were removed`, and the singular and plural forms of `is not in this tree` and `is not in this repository`), and
+refuses any backticked token of path shape whose path exists. Rows 2 and 3 read the opposite direction, that a path
+a document names must exist, so they could not grade this defect. The phrase list leaves out `not a library export`
+and `is not vendored`, which deny a property of a file the tree holds rather than the file.
+
+Before the log edit, the reader over the tree printed
+`FAIL the-log-calls-no-carried-path-absent: 2 path(s) called absent and carried by the tree: src …; src-tauri …`
+with `rows graded: 10, failing: 1` and exit 1. After it, the row prints
+`note the-log-calls-no-carried-path-absent: 2 path(s) the standing list asserts absent, 0 of them in the tree` and
+holds. The note is there so a reader of a green run can see the row read two claims rather than zero.
+
+`tools/check-doc-claims.sh` gained the matching plant, which inserts
+`8. The navigation surface is absent: no `src/render/`.` into the section of a scratch copy, and the control that
+requires that edit to fail the named row and leave the other nine green. The driver no longer pins its row count:
+`declared_names` reads the row names out of the reader's own source (`^row(` and `^pathRow(` at column 0), cell 2
+requires one verdict line per declared name and requires the green count to equal that number, and the PASS
+sentence prints the figure it read. The reader is 563 lines over ten rows and the driver 315 lines over twelve
+cells.
+
+### Gate reads on this tree
+
+`sh tools/check-doc-claims.sh` rc 0 — `PASS document claims: README.md, ARCHITECTURE.md and the standing list in
+WORKLOG.md state the surface the tree holds, and each of the 10 rows moves on the edit it refuses`. `sh
+tools/check-no-operator-name.sh` and the same with `self-test` rc 0 (4 rows, 4 breaks). `sh tools/check-licensing.sh`
+rc 0 with `PASS license boundary`, and `sh tools/check-licensing-mutants.sh` rc 0 with 7/7 rows firing. Four paths
+change: README.md 1 for 1 (the `npm run test:docs` comment names the third document), WORKLOG.md, and the two
+instruments.
+
+### The CI read of `fae5f1c`
+
+| Run | Number | Commit | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50544330962 | 66 | `fae5f1c` | push | completed | success | 11 | 0 | 2026-12-19T21:52:26Z | 2026-12-19T21:56:11Z |
+
+3 m 45 s, <https://github.com/aevov/lucia-browser/actions/runs/50544330962>. `gh run view 50544330962 --json jobs`
+reports 11 jobs and a list of 0 whose conclusion is not `success`, read after the run reported `completed`; the two
+that grade the log are `license boundary` and `what the published documents claim about the tree`. This closes the
+debt the section above names. The CI read of the commit carrying this section is owed to the filing after it.
+
+### What no read here proves
+
+The row reads the standing section's sentences and nothing else. A false absence phrased without one of the ten
+phrases, or written in a dated entry below the section, passes unseen. The coordinates item 4 now prints are
+readable file and line numbers, verified by opening those files on this host; no row in this gate compares a
+line number in a document against the file it cites.

@@ -58,7 +58,7 @@ npm run test:bundle
 # One release number across the ten declarations that carry it. No compile.
 npm run test:version
 
-# What README.md and ARCHITECTURE.md claim about the tree. No compile.
+# What README.md, ARCHITECTURE.md and the standing list in WORKLOG.md claim about the tree. No compile.
 npm run test:docs
 
 # The engine tests through npm, then the whole set
