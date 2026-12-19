@@ -171,6 +171,7 @@ adds no premise to that position.
 This repository uses a **Hybrid Licensing Model**:
 - **Browser Shell & UI**: [MIT License](LICENSE)
 - **Core Orchestration Engine**: [GPL-3.0 License](crates/nara-engine/LICENSE) (See individual components in `crates/`)
+- **GRM fold engine and compression engine**: proprietary to the Luci build and outside this repository, so no grant here reaches them — see [LICENSE §3](LICENSE)
 
 ---
 © 2026 WPWakanda LLC / Aevov AI Technologies.

@@ -2815,3 +2815,56 @@ window is still running (pid 3299534) and its address row is still unverified fr
 capture reason recorded in the section above. Nothing here grades a conductor resolution, which needs the
 share key no file in either repository holds. The CI read of `d9dfc90` (run 50537388884, queued 20:42:46Z) and
 of the commit carrying this section are owed to the filing after it.
+
+## 2026-12-19 — the licensing boundary in `LICENSE`, and the CI reads of `d9dfc90` and `1693cd2` (task #50)
+
+### The runs
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50537388884 | `d9dfc90` | 1 | push | completed | success | 11 | 0 | 2026-12-19T20:42:46Z | 2026-12-19T20:47:54Z |
+| 50537548344 | `1693cd2` | 1 | push | completed | success | 11 | 0 | 2026-12-19T20:44:24Z | 2026-12-19T20:48:52Z |
+
+5 m 8 s and 4 m 28 s. `gh run watch 50537388884 --exit-status` and `gh run watch 50537548344 --exit-status` both
+exited 0, and both not-success lists are empty on a read taken after the completed status, which is the
+discipline the section above names. `1693cd2` is the commit that filed the reads of `2aa8de6` and `b5b218d` and
+owed its own; the two rows above close that debt.
+
+### What the owner ruled, and what this tree states now
+
+The instruction of 2026-12-19T21:05Z was about the proprietary tree's settings message, and the ruling it carries
+has a public side: which components may be licensed outward, and which two may not. `LICENSE` had §1 on the
+browser shell and UI under MIT and §2 on the orchestration backplane under GPL-3.0, and nothing about that
+boundary, so a reader of this repository could not tell what a licence conversation with the operator would
+cover. §3 now states it: the GRM fold engine (crate `grm-fold`) and the compression engine carried by the
+proprietary Luci build are outside this repository and outside both grants above, and the remaining proprietary
+components may be licensed by the operator to this browser or to any other party, on request. The README's
+license list gained the matching third line.
+
+`crates/cod-client/src/tests.rs:346` already carries the string `grm-fold.js` inside a registry-record fixture,
+and no `grm-fold` crate or `compression.rs` is in this tree: a rooted search over the repository returns that
+fixture and two object-file names under `target/` whose hash strings happen to contain `grm`, and nothing else.
+So §3 names two engines this repository does not hold, which makes it checkable here rather than a reference to
+text a reader cannot open.
+
+### What the Luci side carries
+
+`baed3d3`, on branch `license-notice` of the proprietary tree over `c64256e`, puts the same ruling on the settings
+About tile and extends that tree's `tools/check-settings-wiring.mjs` with an eighth row,
+`licensing-notice-names-both-exclusions`, which bounds the notice's own block and refuses it when either
+exclusion is unnamed. That tree reads `PASS settings wiring: 8 rows` rc 0 and `PASS settings wiring self-test:
+11 breaks each tripped the row named for them and no other` rc 0, two of those breaks being a dropped exclusion
+and a deleted notice. Unit 45 of that tree's `docs/meshwork-plan.md` carries the record.
+
+### Gates on this tree
+
+`npm run test:licensing` rc 0 — `PASS license boundary`, then `PASS licensing gate names each rule it claims
+(7/7 rows)`. `npm run test:names` rc 0 over 4 rows and 4 self-test breaks. `npm run test:docs` rc 0 over 9 rows.
+`cargo fmt --all --check` rc 0. Two paths carry the change, `LICENSE` at 8 added lines and `README.md` at 1;
+the commit carrying this section adds `WORKLOG.md`.
+
+### What no read here proves
+
+Nothing in this section grants anything. §3 states a boundary the owner sets: a licence is given per request, and
+no request has been made, granted or recorded here. This repository holds a copy of neither engine, so no row
+here grades one. The CI read of the commit carrying this section is owed to the filing after it.

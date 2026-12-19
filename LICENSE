@@ -29,3 +29,11 @@ SOFTWARE.
 The internal orchestration backplane, including the **Nara Engine** and the **ACL 3.0 Interpreter**, are licensed under the **GNU General Public License v3.0**.
 
 These components are included as sub-packages within the `crates/` directory and are subject to the terms of the GPL-3.0. For the full text of the GPL-3.0, see the individual LICENSE files within those directories or visit <https://www.gnu.org/licenses/gpl-3.0.html>.
+
+---
+
+## 3. Components held outside this repository
+
+Two engines carried by the proprietary Luci build are not in this repository and are not part of either grant above: the GRM fold engine (crate `grm-fold`, the Moth → Queen → Mother → Empress fold pipeline) and the compression engine that build ships. Neither is licensed here, and no grant of the components in this repository extends to either one.
+
+The remaining proprietary components of the Luci build may be licensed by the operator to this browser or to any other party, on request. A grant of that kind is separate from the MIT and GPL terms above, and it carries no right to the two engines named in this section.
