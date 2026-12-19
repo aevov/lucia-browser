@@ -39,12 +39,12 @@ earlier tree.
 ## 1. What is in the tree
 
 Six library crates and no binary target: `acl-interpreter`, `nara-engine`,
-`quantumfs`, `io-uring-layer`, `cod-client`, `qns-client` (root `Cargo.toml:3-10`).
+`quantumfs`, `io-uring-layer`, `cod-client`, `qns-client` (the root manifest's `members` list).
 A glob for `main.rs` across the workspace returns nothing, so nothing runs the
 engine today except through its tests. There is no front-end anywhere in this
 repository: no `src/`, no `src-tauri/`, no HTML, CSS or JS file, and no UI or HTTP
-dependency in any manifest or in `Cargo.lock`. `README.md:73` and `ARCHITECTURE.md:50`
-already record that.
+dependency in any manifest or in `Cargo.lock`. Both citations were line numbers that have
+moved; `ARCHITECTURE.md` §3 now reads "in the tree". `WORKLOG.md` names the old numbers.
 
 The engine's public surface, read at `crates/nara-engine/src/lib.rs`:
 
@@ -94,7 +94,7 @@ libraries:
 Recommendation: Tauri v2. Three reasons, in order of weight. The product is web
 content — `ARCHITECTURE.md` §2 describes tabs and a spatial mesh of WebsiteCards,
 which is a webview surface, not a native widget set. The tool is already installed
-and `README.md:35` already names this route. And the host's Dioxus GUI is a
+and `README.md`'s Prerequisites list names this route. And the host's Dioxus GUI is a
 different product against a different backend, so reusing its stack would couple
 two releases for no reduction in system dependencies: Dioxus desktop on Linux links
 the same webkit2gtk that Tauri links.

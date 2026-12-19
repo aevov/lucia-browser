@@ -1353,3 +1353,96 @@ it in the direction README names a script and the manifest must carry it, so an 
 not name is inert, and `parity:qns:live` is the precedent for a live read that needs a service this
 repository does not own while the probe needs only a file the operator names. CONTRIBUTING.md step 2
 therefore carries the command itself.
+
+## 2026-12-19 — the CI read of `b190d24`, and three citations that had moved (task #40)
+
+The instruction was "go on", taken after the two findings in the section above were reported. A
+landing cannot carry its own read, so this section files the Actions read of the commit that
+landed the registry probe and the two corrected live-read figures, and repairs the three
+line-number citations `WORKLOG.md:932-937` and `:1092-1095` had recorded and declined to repair.
+
+### The read of `b190d24`
+
+Run 50430565460, at commit `b190d249b933d5e00ed4178e7031e8f427228419`, conclusion `success`, created
+2026-12-19T02:16:33Z and updated 2026-12-19T02:21:15Z. The watch launched before the break printed
+`RUN 50430565460 completed success at 2026-12-19T02:21:17Z`. The run produced eleven job entries
+from the seven job definitions in `.github/workflows/ci.yml`, the `rust` job expanding into its
+five matrix entries, and all eleven concluded `success`: `fmt, lint, test` under `default`,
+`io-uring`, `storage`, `engine-with-ring` and `cod-gateway`; `browser shell mutation rows`;
+`card renderer against the payload`; `license boundary`; `one release version`; `what the published
+documents claim about the tree`; and `tauri bundle (deb)`. The run before it, 50414071469 for
+`3192232`, also concluded `success`. This section is the filing that read owed. The read of the
+commit this section lands in is owed to the next one.
+
+### The three citations, and what each held when it was written
+
+Each was read off `b4570ed`, the commit that first carried `docs/browser-shell-plan.md`, so each
+is a locator that was correct when written and has since moved.
+
+- `README.md:73` read "`src/` and `src-tauri/` (the browser shell) are still to come, so". The
+  same line today reads "job that reads what these two documents claim about the tree and plants
+  each refused edit in a copy;", which is the documents job and carries no statement about a
+  front-end.
+- `ARCHITECTURE.md:50` read a table row placing `src/` and `src-tauri/` as "not yet in the tree".
+  Today that line is blank. The layer table the row sat in is under the heading "Where each layer
+  lives", inside section 3, and its rows for `src/` and `src-tauri/` now read "in the tree".
+- `README.md:35` read the Tauri CLI as `cargo install tauri-cli`, "for the browser shell once
+  `src-tauri/` lands". Today the Tauri route is the Prerequisites bullet at `:39`, which says the
+  CLI is not needed on your machine and that the `bundle` job builds it.
+
+A fourth had moved in the same paragraph. `Cargo.toml:3-10` cited the six-member list; the members
+list now runs `:3-11` with seven entries and `shell` at `:10`, so the cited range holds one crate
+more than the sentence names.
+
+### Why the earlier ruling no longer bars the repair
+
+`WORKLOG.md:932-937` declined on the ground that repairing two line numbers "would leave the false
+claim standing, and the claim belongs to the plan that owns it". Two things differ now. The claim
+is not standing unqualified: `docs/browser-shell-plan.md:34-37`, added by `7eb8764` on
+2026-12-15 11:51:07 -0800, states that section 1 "is the read taken before the shell landed" and
+that "its statement that no `src/` or `src-tauri/` exists is a statement about that earlier tree".
+That declaration predates the ruling by three days, so the ruling saw it and the objection it
+recorded was about scope rather than about the claim being unlabelled. And the repair puts no new
+line number in: each citation becomes a heading or a name — the Prerequisites list of `README.md`,
+the layer table in `ARCHITECTURE.md` section 3, the root manifest's `members` list — so none of
+them decays on the next move, which is the defect a replaced number would carry into the next
+revision.
+
+### The hunk is line-neutral
+
+`wc -l` reads 292 before and after, and the diff reads 4 insertions over 4 deletions in one path.
+That matters because three frozen rows in this file cite `docs/browser-shell-plan.md` by line:
+`:46` at `WORKLOG.md:932` and `:1086`, and `:97` at `:1092`. Those rows are dated records and stay
+frozen, so the edit was held to the same line count and all three citations still resolve.
+
+### The other five citations were read, and hold
+
+- `crates/cod-client/src/gateway.rs:26-48`: `fetch_registry` is at `:26` and its closing brace at
+  `:48`.
+- `crates/cod-client/src/lib.rs:253-260`: `owner_order` at `:253`, `resolve` at `:258`.
+- `:264-270`: `cod_url` at `:264`.
+- `ARCHITECTURE.md:29`, cited at `docs/browser-shell-plan.md:241`: the sentence says "Before this
+  revision" and quotes the text, so it is a labelled historical quotation and carries no locator
+  that can move.
+- `crates/nara-engine/src/lib.rs:409-440`, cited at `:247`: this names the persistence block
+  inside `execute_acl`, not the signature. The signature is at `:365`, and `:409-440` is step 6,
+  which collects the declared superpositions and stores each state. The citation is correct as
+  written and was not touched.
+
+### What is stated and not proved
+
+`tools/check-doc-claims.sh` reads `README.md`, `ARCHITECTURE.md`, `package.json`,
+`src-tauri/src/main.rs`, `.github/workflows/ci.yml` and `tools/cod-front-test.mjs`, and not
+`docs/browser-shell-plan.md`, so no instrument grades this repair and none can. The control run
+reads `rows graded: 9, failing: 0` and then nine lines of the form "the planted edit fails the
+named row and the other 8 rows stay green", exit 0. That read shows the edit moved nothing the gate
+reads; it does not show the plan document is right. Extending the reader to `docs/` was ruled out
+of scope at `WORKLOG.md:1096-1098` and is not reopened here. The added lines carry none of the
+seven confidential substrings in the register: a count of 0 over `git diff -U0`'s added lines.
+
+### Space
+
+`df --output=source /mnt/cr8os-data | tail -1` read `/dev/sda1`, so the drive is mounted. In the
+same command `df -B1 --output=avail /` read 204,704,608,256 B and the drive read 170,778,624 B.
+The drive is the constraint, and the gate compiles nothing, so the run was on `/` with no `TMPDIR`
+export and no cargo invocation.
