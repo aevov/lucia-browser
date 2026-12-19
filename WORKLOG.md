@@ -2584,3 +2584,86 @@ section 7's two repository settings and its branch-protection read-back remain u
 the v0.1.0 tag remains the only release line cut, and the derive tool's canonical source still names a
 version-3 file this crate refuses. The read of the commit carrying this section is owed to the filing after
 it.
+
+## 2026-12-19 — the CI read of `5c6e51b`, and the drive read again at 0 B available (task #48, continued)
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50530169476 | `5c6e51b` | 1 | push | completed | success | 11 | 0 | 2026-12-19T19:31:19Z | 2026-12-19T19:36:07Z |
+
+4 minutes 48 seconds, no job on a second attempt, the not-success name list empty, and
+`gh run watch 50530169476 --exit-status` exiting 0. The read was taken at 2026-12-19T20:21:00Z, after the
+run had closed, and prints `headSha` `5c6e51b42f43b17d409a54830612b946eec8b615`. The eleven job names are
+the seven `.github/workflows/ci.yml` declares with `rust` expanded over the five `matrix.include` entries
+at `:31-43`. Eleven is not one of the two figures `tools/doc-claims-test.mjs` grades: `ciJobKeys` at `:291`
+compares the declared keys to the number in README's "Seven CI jobs" line at `README.md:69`, and
+`ciMatrixEntries` at `:313` compares the matrix rows to the "five-entry feature matrix" phrase at
+`README.md:70-71`, which the reader's `\s+` matches across the line break.
+
+### The drive figure section 2's condition was written against moved again within the hour
+
+`e367742` made section 2's two `CARGO_TARGET_DIR` exports depend on a `df` read of the drive and added the
+sentence "Re-take both `df` reads at the moment of the run." Three reads of `/dev/sda1` taken after that
+commit:
+
+| Instant | Available | Percentage used |
+| --- | --- | --- |
+| 2026-12-19T19:28:55Z | 1,393,741,824 B | 99% |
+| 2026-12-19T20:15:00Z | 0 B | 100% |
+| 2026-12-19T20:19:45Z | 1,011,068,928 B | 100% |
+
+The first row is the closing read of the chain run filed in the section above; the second and third were
+taken in this one, each in the same command as the `df` claim. Across 51 minutes the drive therefore went
+from 1.39 GB free to nothing and back to 1.01 GB, against a target tree the checklist sizes at 2.4 GB. A
+chain run with the exports set unconditionally in that window stops with an ENOSPC finding inside the
+build rather than a code finding, and the second row above is the shape the no-export branch of section 2
+exists for. `df` reports 100% for both of the last two rows because it rounds the percentage up; the
+available column is the figure that distinguishes them. `/dev/nvme0n1p2` read 195,081,732,096 B available
+and 60% used at the 20:19:45Z instant.
+
+None of the growth belongs to this repository. `find /mnt/cr8os-data -xdev -type f -newermt @1797708300`
+walked the drive from 2026-12-19T20:20:00Z to 20:20:10Z and printed 201 files totalling 418,558,070 B,
+grouped here by the second path component: 382,218,240 B over 6 files under `tmp/cr8os-fold`,
+29,484,238 B over 6 files under `tmp/m779-63bstrap`, 6,848,776 B over 182 files under `lanes/luci-merge`,
+and 6,816 B over 7 files under `connect-aevov/miniodata`. The bound is passed as an epoch because a date
+string in `-newermt` is parsed in this host's UTC−8 zone, so `2026-12-19 19:25` names 03:25Z on the 20th.
+The walk ran after the 0 B read, so it sees only files still present: bytes written and removed inside the
+window are absent from the 418,558,070 B figure, which is a lower bound on what was written rather than a
+complete account. No path in that list is a tracked path of this repository, and nothing was deleted from
+the drive to file this section; the removal of another lane's scratch is that lane's decision.
+
+### State at filing
+
+Reads taken before this section was appended:
+
+- `git status --short` empty, `git rev-parse HEAD origin/main` both printing
+  `5c6e51b42f43b17d409a54830612b946eec8b615`, `git rev-list --count origin/main..HEAD` 0 and the reverse
+  direction 0, so the pushed tip and the working tree were the same commit.
+- `systemctl --user is-active cod-gateway.service` reads `active`, and
+  `curl -s -o /dev/null -w '%{http_code} %{size_download}' http://127.0.0.1:47834/cod/registry.json`
+  printed `200 7494` at 20:21:00Z. The endpoint `tools/cod-live-read.sh` now defaults to was serving the
+  document the plan records at the moment this section was filed. The system manager reads that unit
+  `inactive`: it is a user unit, so `--user` is the read.
+- The cited scratch, re-read: `~/tmp/lucia-check-chain-20261219T192650Z.log` 47,659 B over 827 lines;
+  `~/tmp/lucia-cod-live-default-20261219T192112Z` 5,324 B of content in 5 logs, occupying 24K of blocks;
+  `~/tmp/lucia-ci-read-20261219T190330Z` 19,908,107 B. All three are host scratch outside the repository.
+  `ls -d /tmp/lucia-cod-live.*` matches nothing, which is the `rm -rf` trap at
+  `tools/cod-live-read.sh:58` having run after each live read.
+- Tasks: #48 is closed. #15 stays blocked on the account store the owner is preparing, and #20 stays
+  paused by the owner's ruling of 2026-12-15.
+
+`npm run test:names`, `npm run test:docs` and `cargo fmt --all --check` were run after this section was
+appended, on the tree carrying it, and all three exit 0; no path was edited between those runs and the
+commit.
+
+### What no read here proves
+
+The CI read above grades `5c6e51b`, and the tree carrying this section is one commit later, so the read of
+that commit is owed to the filing after it. Nothing here grades a conductor resolution, which needs the
+share key no file in either repository holds, and nothing here reaches the gateway from CI: no job on
+either runner connects to `127.0.0.1:47834`, so the live read stays a host-local instrument.
+`docs/release-checklist.md` section 7's two repository settings and its branch-protection read-back remain
+the owner's, `v0.1.0` remains the only release line cut, and the derive tool's canonical source still names
+a version-3 file this crate refuses.
