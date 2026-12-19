@@ -1834,3 +1834,79 @@ of a conductor identity. The four front-end gates — `tools/tab-list-local.sh`,
 `tools/document-webview-local.sh`, `tools/cod-front-local.sh` and `tools/nav-front-local.sh` — still run
 on no push; giving one of them a CI job is a change to `.github/workflows/ci.yml`, which is not this
 lane's to make unasked.
+
+## 2026-12-19 — the CI read of `71b5a95`, and an intermittent engine row (task #44)
+
+The section above owed this read. It arrived red on the first attempt and green on the second, over the
+same commit, and the cause is in a test helper rather than in the commit.
+
+### The two attempts
+
+Run 50517448955 for `71b5a95`, attempt 1, created 2026-12-19T17:28:58Z and updated 17:33:41Z, reads
+`conclusion: failure` with 11 jobs of which 10 succeeded and one did not: `fmt, lint, test
+(engine-with-ring)`. Every other step in that job read success — checkout, cache, rustup components,
+format, clippy, build in the release profile, and the summary step that surfaces the io_uring path
+taken — and the `test` step is the one that failed.
+
+The failing row is `tests::a_measured_state_is_stored_as_the_basis_vector_it_collapsed_to`, panicking at
+`crates/nara-engine/src/lib.rs:781` with `called Result::unwrap() on an Err value: "ACL state could not
+be stored: No such file or directory (os error 2) (0 of 1 written)"`, and the step's own tally reads
+`FAILED. 19 passed; 1 failed`. The matrix entry is `cargo test -p nara-engine --features
+quantumfs/io_uring --locked` at `.github/workflows/ci.yml:40`, so this is the ring path.
+
+`gh run rerun 50517448955 --failed` produced attempt 2 on the same commit `71b5a9529018b289c726e1d8b4660e021c3b043c`,
+which completed `success` at 17:36:26Z over all 11 jobs, the same job set and no not-success job. Two
+attempts of one commit, one failure and one pass, is an intermittent read rather than a deterministic
+one, and the commit is not a candidate for it: its five paths are a new shell script, one line in
+`package.json`, two documents and `WORKLOG.md`, and it changes no Rust, no renderer and no bundler
+input. One reading error is recorded here because it nearly carried a false conclusion: `gh run watch
+... | tail -20; echo rc=$?` prints the status of `tail`, which is 0 over a run whose conclusion is
+`failure`. The grade in this section is the API's `conclusion` field, not a pipeline's exit status.
+
+### The census, and the one helper that differs
+
+There are five scratch-directory helpers in the workspace, each naming a directory under
+`std::env::temp_dir()`. Four carry a discriminator beyond the clock: `crates/quantumfs/src/lib.rs:411`
+takes a `tag` argument, `crates/io-uring-layer/src/lib.rs:297` takes one, `shell/src/session.rs:48`
+takes one and documents that the tag keeps two modules' rows from colliding, and
+`shell/examples/draw_json.rs:38` is an example that runs once per process. The fifth,
+`runtime()` at `crates/nara-engine/src/lib.rs:554`, carries the process id and a clock reading and
+nothing else, and its eleven rows are the ones that share it.
+
+The mechanism is a hypothesis, not a reproduced cause, and it is stated as one. If the platform clock's
+resolution is coarser than a nanosecond — a VM whose realtime clocksource is jiffies-based rather than
+TSC-based can be — two rows calling `runtime()` in the same process can be handed the same directory
+name. `QuantumFS::new` creates it with `create_dir_all`, which succeeds over an existing directory, so
+both rows write into one place; the row that finishes calls `remove_dir_all` on it, and a row still
+writing then reads ENOENT. `write_one` at `crates/io-uring-layer/src/lib.rs:274` re-creates the parent
+with `create_dir_all` before opening the file, so the window is between that call and the open, which is
+narrow and consistent with a failure that appears once in sixteen runs. The error text matches it: the
+first and only declared state failed to write, with 0 of 1 written, and the store's own directories were
+created by the same process moments earlier.
+
+### The fix
+
+`runtime()` now takes a process-local counter from an `AtomicU64` and puts it in the name between the
+process id and the clock reading. A counter is monotonic within a process by construction, so distinctness
+no longer depends on any platform clock property, and the clock reading stays where it helps a reader
+tell two leftover directories apart. Eleven insertions and one deletion in one file, no call site
+changed, and no new dependency.
+
+What no read in this repository proves is recorded rather than implied. No row can deterministically
+reproduce a clock collision, so no mutation row is added for this: a row requiring two `runtime()` calls
+to return different directories would pass on the old name wherever the clock is fine-grained, and a row
+that cannot fail where it runs is not a read. The liburing headers are absent on this host, so the ring
+build is read only by the runner; the local read exercises the same helper without the feature, and the
+feature changes `quantumfs`'s io layer rather than this test helper.
+
+### The local reads, and the space
+
+`cargo fmt --all --check` reads rc 0. `cargo test -p nara-engine --locked` reads 20 passed, 0 failed, 0
+ignored. `cargo clippy -p nara-engine --all-targets --locked -- -D warnings` reads rc 0. All three ran
+against the repository's own git-ignored `target/`, which read 2.3 GB before the run, rather than a
+scratch copy, because reusing the cache writes less than compiling the crate and its dependencies from
+nothing. `df -B1 --output=source,avail /` in the same command as the 2026-12-19T17:38:23Z stamp reads
+`/dev/nvme0n1p2` with 202,185,953,280 B available, and the drive's source device reads `/dev/sda1`; the
+drive was read and not written.
+
+The CI read of this commit is owed to the next filing, as every landing here is.

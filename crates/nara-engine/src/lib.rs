@@ -527,6 +527,7 @@ impl NaraRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn gate(target: &str, name: &str, param: Option<f64>) -> AstNode {
         AstNode::GateApply {
@@ -551,9 +552,18 @@ mod tests {
 
     /// A runtime over a QuantumFS rooted at a fresh scratch directory. The caller
     /// removes the directory when the row finishes.
+    ///
+    /// The name carries a process-local counter as well as the clock. Two rows in one
+    /// process must not be handed the same directory, because a row that finishes
+    /// removes it and a row still writing then reads ENOENT from a path its own store
+    /// created. A clock reading was the only discriminator here, and its resolution is
+    /// the platform's rather than this crate's; the counter is monotonic by
+    /// construction, so distinctness no longer depends on it.
     fn runtime() -> (NaraRuntime, std::path::PathBuf) {
+        static SCRATCH_SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "nara-engine-{}-{}",
+            "nara-engine-{}-{seq}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
