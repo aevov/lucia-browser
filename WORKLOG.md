@@ -1446,3 +1446,79 @@ seven confidential substrings in the register: a count of 0 over `git diff -U0`'
 same command `df -B1 --output=avail /` read 204,704,608,256 B and the drive read 170,778,624 B.
 The drive is the constraint, and the gate compiles nothing, so the run was on `/` with no `TMPDIR`
 export and no cargo invocation.
+
+## 2026-12-19 — the CI read of `d109543`, and the node after another lane restarted it (task #41)
+
+The watch launched for run 50431651940 completed, and a landing cannot carry its own read, so this
+section files that read. Two further measurements came from the same minute and are recorded here
+rather than left in a terminal: the QNS live read re-taken against the node after another lane
+restarted it, and the control that settles what this node answers for a path under `/cod`.
+
+### The read of `d109543`
+
+Run 50431651940, at commit `d109543e7c05a120c252c34e63f6837b6b92b0e3`, conclusion `success`, the
+watch printing `RUN 50431651940 completed success at 2026-12-19T02:32:12Z`. Eleven job entries from
+the seven job definitions in `.github/workflows/ci.yml`, the `rust` job expanding into its five
+matrix entries, and all eleven concluded `success`: `fmt, lint, test` under `default`, `io-uring`,
+`storage`, `engine-with-ring` and `cod-gateway`; `browser shell mutation rows`; `card renderer
+against the payload`; `license boundary`; `one release version`; `what the published documents claim
+about the tree`; and `tauri bundle (deb)`. That is the read `d109543` owed and the section above
+filed. The read of the commit this section lands in is owed to the next one.
+
+### The node was restarted between the two live reads
+
+The shared board row at 2026-12-19T02:31:27Z records `systemctl --user restart cr8-client.service`
+at 02:29:47Z with MainPID 1706599 and NRestarts=0. The live read filed in the section above ran at
+02:08:27Z, so it measured the node before that restart. `ps -o pid,lstart,etime` reads the same pid
+started `Fri Dec 18 18:29:47 2026`, which is 02:29:47Z at this host's UTC−8 offset, with 03:10
+elapsed at the read below. The restart is another lane's work in another repository and is recorded
+here only because it changes what a live read measures.
+
+### The live read after the restart
+
+`sh tools/qns-live-read.sh` ran from 02:32:58Z to 02:33:01Z and exited 0 with `PASS qns live read:
+12 cell(s) agree with the running node`. The advertisement answers 200 with `cache-control:
+no-store` and 353,429 bytes, and a separate `curl -w %{size_download}` in the same minute read
+353,429 for the same route. The body's own fields agree with the script's cells: `recordCount` 50,
+`records` an array of 50, `contentCount` 50, `refused` and `unattested` both empty. `POST
+/qns/query` answers 401 from the peer signature gate, which is the transport finding the owner's
+ruling states a keyless browser cannot pass.
+
+`CARGO_TARGET_DIR` was unset, so the probe compiled into the script's scratch target. The build is
+real rather than assumed: `tools/qns-live-read.sh:40` fails the run when `cargo build` does not
+exit 0, and `:46` fails it when the probe binary is missing after a build that reported success.
+The run exited 0, so the ceilings the script graded against came from a binary built from this tree.
+
+### The control that settles `/cod`
+
+`/cod`, `/cod/registry.json` and `/registry.json` each answer 400 with a body of the form
+`{"error":"not_a_site_path","ok":false,"path":"…"}`. The control, a path that cannot exist,
+`/definitely-not-a-route`, answers the same 400 with the same body shape and the same key order.
+`/qns/records` and `/status` answer 200 in the same run. So 400 with `not_a_site_path` is this
+node's answer for a path its router does not register, and `docs/cod-integration-plan.md` section 7
+holds against the restarted node: `/qns/records` is registered and nothing under `/cod` is. The
+earlier read recorded the absence; this one records the label the router gives it, which is the
+detail a later reader needs in order to tell a missing route from a refused one. No body printed
+here carries any of the seven confidential substrings in the register: a count of 0.
+
+### What is stated and not proved
+
+No instrument in this repository reads the node, so all three reads above are measurements and none
+of them is a grade. The 50-record figure changes no published number. `PROTOCOLS.md` section 6.2
+publishes no count and states that how many cells agree is a property of the deployment rather than
+of the tree, and its paragraph about the record set growing since the 2026-12-15 run carries no
+figure, so a deployment that lists a different number of records on the next run contradicts
+nothing the document says. That is the reason the section above replaced two published counts with
+a rule rather than with a third number.
+
+The shared board was read before this append and stood at 58,879 lines. Row 58,877 is this lane's
+own from task #40, row 58,878 is the restart, and row 58,879 at 02:32:17Z is another lane pushing
+`merge-gates-identity` in a different checkout, which is not this branch. No row was rewritten.
+
+### Space
+
+The probe build went to `/tmp` on `/`. `df -B1 --output=avail` read 204,704,608,256 B on `/` and
+170,778,624 B on `/mnt/cr8os-data` in the same command earlier this session, so the drive is the
+constraint and the build stayed on `/` with no `TMPDIR` export. The script's scratch directory is
+removed by its own `trap` at `tools/qns-live-read.sh:33`, and the three files this section read
+into `/tmp` for the independent count were removed after the read.
