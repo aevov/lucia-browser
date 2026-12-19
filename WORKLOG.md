@@ -2259,3 +2259,87 @@ in this repository — no tracked path holds the script, the unit or the documen
 `127.0.0.1:47834`, so the eleven green jobs and the running unit remain two unrelated reads. The derive
 tool's canonical source still names a version-3 file this crate refuses. The read of the commit carrying
 this section is owed to the filing after it.
+
+## 2026-12-19 — the CI read of `1b6620e`, and a third deb pair whose commit changes build inputs (task #47, continued)
+
+The read the task #47 section left owed, plus the artifact read that commit makes possible. `7bfad51`,
+`666b909`, `a0de98d` and `1b6620e` differ from one another only in documents and in build inputs of a
+crate whose examples do not ship; `1b6620e` is the first of them to add a Rust target and a manifest
+stanza, so it is the pair member where a difference in the deb could honestly mean a difference in the
+program. It does not.
+
+### The run
+
+| Run | Commit | Attempt | Event | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50526770188 | `1b6620e` | 1 | push | completed | success | 11 | 0 | 2026-12-19T18:58:20Z | 2026-12-19T19:02:04Z |
+
+The run takes 3 minutes 44 seconds, `headSha` reads `1b6620e1fc0d3cc4135157b92bdcb96bb45beaca`, and the
+eleven job names are the set the previous sections tallied. No job needed a second attempt.
+
+### What the run reads about the new example
+
+The five matrix jobs each carry the steps `format`, `clippy`, `build (release profile)` and `test`, and
+every one of those twenty steps reads `success`. Read against `.github/workflows/ci.yml:59-69`:
+
+- `format` runs `cargo fmt --all --check`, which takes no features, so all five entries grade the new
+  example's formatting.
+- `clippy` runs `cargo clippy --workspace --all-targets --locked -- -D warnings` with no features in
+  any entry. This is the CI confirmation of the measurement the manifest's comment records: without the
+  `[[example]]` stanza that command exits 101 with E0432, and with it all five entries pass, because the
+  stanza keeps `gateway-probe` out of a feature-free target list.
+- `build (release profile)` runs `cargo build --workspace --release --locked`, which selects no
+  examples, so it neither compiles nor links the new target into anything that ships.
+- `test` runs the matrix command, and for `cod-gateway` that is `cargo test -p cod-client --features
+  gateway --locked`. Measured locally on the committed tree, after deleting both
+  `target/debug/examples/gateway-probe` and its hashed artifact and touching the source, the same
+  command prints `Compiling cod-client` and re-creates `gateway-probe`, so `cargo test` builds the
+  example target and the `cod-gateway` entry's `test` step is the step where CI compiles it.
+
+### The third deb pair
+
+Run 50524619470 (`a0de98d`) and run 50526770188 (`1b6620e`) each uploaded one `lucia-deb` artifact.
+
+- the extracted trees are byte-identical over all seven files: one `sha256sum` list per tree, both
+  sorted with `LC_ALL=C sort`, diffing at exit 0. `usr/bin/lucia-browser` reads 6,993,568 B with sha256
+  `657920524e01136bd07343dc56882c4e59c413992bd7adf1ae2bf1022b21b867` in both, which is the same digest
+  the task #46 section's pair recorded, so three commits in a row ship identical program bytes.
+- the two control archives each carry a 274 B `control` file, diffing at exit 0, and equal `md5sums`
+  rows under one comparator.
+- `dpkg-deb -c` prints 24 entries in each with the same names and the same sizes, diffing at exit 0. The
+  two archives differ in the recorded stamps: all 24 entries carry `2026-12-19 10:41` in the first and
+  `2026-12-19 11:01` in the second, which is this host's UTC-8 reading of each run's own `bundle the deb`
+  step end, 2026-12-19T18:41:06Z and 19:01:59Z. That is a sharper attribution than the job-level
+  `updated_at` the earlier sections named, and it is the step end rather than the job end.
+- the downloaded files read 2,750,200 B and 2,750,188 B by `stat -c %s`, 12 B apart with the later
+  commit's deb smaller. The API's `size_in_bytes` reads 2,739,035 and 2,738,993, gaps of 11,165 B and
+  11,195 B, which are again not equal to each other, nor to the 10,767 B and 11,170 B the earlier
+  sections measured, and again no cause is claimed for that field.
+
+So the rule the `0cf26a0` section filed and the task #46 section confirmed over a second pair now holds
+over a third, and this third pair tests it on the case that matters: a commit that changes a workspace
+crate's build inputs. The byte total moved by 12 B and no program byte moved at all.
+
+The reads are re-takeable in this order: `gh run download <run> -D <dir> --name lucia-deb` for each run,
+`dpkg-deb -x` and `dpkg-deb -e` on each, `find . -type f | LC_ALL=C sort | xargs sha256sum` in each
+extracted tree, `LC_ALL=C sort` on both `md5sums`, `dpkg-deb -c` on both, and for the local `cargo test`
+read `rm -f target/debug/examples/gateway-probe target/debug/examples/gateway_probe-*` followed by
+`cargo test -p cod-client --locked --features gateway --no-run`. The scratch is
+`~/tmp/lucia-ci-read-20261219T190330Z/`, host scratch outside this repository and reclaimable.
+
+### The space
+
+`df -B1 --output=source,avail /` read `/dev/nvme0n1p2` with 195,838,246,912 B available at the
+2026-12-19T19:03:35Z stamp. The two deb downloads and their extracted trees account for the change since
+the task #47 section's read. No bundle compile ran here: the binaries were downloaded, and the only
+local build was the `--no-run` test-profile read above, which writes into the repository's git-ignored
+`target/`.
+
+### What no read here proves
+
+A green run says the tree at that commit passes the eleven jobs. It does not grade the gateway: no
+tracked path in this repository holds the script, the unit or the document, and no CI job reaches
+`127.0.0.1:47834`, so the eleven green jobs and the running unit stay two unrelated reads. A conductor
+resolution is still not proved — it needs the share key the operator carries, which no file in either
+repository holds — and the derive tool's canonical source still names a version-3 file this crate
+refuses. The read of the commit carrying this section is owed to the filing after it.
