@@ -1910,3 +1910,56 @@ nothing. `df -B1 --output=source,avail /` in the same command as the 2026-12-19T
 drive was read and not written.
 
 The CI read of this commit is owed to the next filing, as every landing here is.
+
+## 2026-12-19 — the four front-end gates read locally, and the CI read of `128ba7c` (task #45)
+
+Two reads that were owed. The first is the CI run of the commit the previous section pushed. The second
+is the four front-end gates, which grade rows a9 to a14 and which run on no push and in no CI job, so
+the tree's state under them had not been read since they landed. Both were taken on a clean tree at
+`128ba7c`, and `git status --short` printed nothing before either.
+
+### The CI read of `128ba7c`
+
+Run 50518564299, attempt 1, created 2026-12-19T17:39:35Z and updated 17:43:32Z, reads `conclusion:
+success` over 11 jobs with 11 `success` and no other conclusion. That is the same job set the previous
+section tallied — the five matrix entries `default`, `io-uring`, `storage`, `engine-with-ring` and
+`cod-gateway`, plus `browser shell mutation rows`, `card renderer against the payload`, `license
+boundary`, `one release version`, `what the published documents claim about the tree` and `tauri bundle
+(deb)` — and the run took 3 minutes 57 seconds. The `engine-with-ring` entry that failed on attempt 1 of
+run 50517448955 is green here on the first attempt, which is consistent with the attribution the
+previous section filed rather than a fix being proved by it: one green run of an intermittent read is one
+sample, and the counter in `runtime()` is argued from its monotonicity, not from this run.
+
+### The four gates
+
+All four were run with `npm run`, in this order, over 128 lines of log at
+`~/tmp/lucia-front-gates-20261219T174429Z.log`, which is host scratch outside the repository and may be
+reclaimed. Each exit code was read as the command's own status rather than after a pipe.
+
+| Gate | Verdict as printed | Exit |
+| --- | --- | --- |
+| `npm run test:tabs` | PASS tab list: 4 rows pass on the control and each break moves the rows named for it | 0 |
+| `npm run test:nav` | PASS nav front-end: 10 rows pass on the control and each break moves the rows named for it | 0 |
+| `npm run test:webview` | PASS document webview: 3 rows over `src-tauri/src` and the cargo registry copy of the pinned tauri | 0 |
+| `npm run test:codfront` | PASS cod front-end: 11 rows pass on the control and each break moves the rows named for it, then PASS cod rows: a15, a17, a18 and a19 read green, and every control moved the read it grades | 0 |
+
+The cod-rows half of the last gate printed 42 `ok` lines, counted from the log rather than copied, which
+agrees with the figure `docs/cod-integration-plan.md` section 9 publishes for `tools/cod-rows-local.sh`.
+The three build-bearing gates compiled the `browser-shell` examples into the repository's own
+git-ignored `target/`, and `tools/document-webview-local.sh` read the pinned tauri from the cargo
+registry copy at version 2.13.1, naming `src/webview/mod.rs:1043` for the identifier it grades.
+
+What this read closes and what it does not. It closes the gap where rows a9 to a14 had no read at any
+push: they are now read locally and recorded here. It does not put them in CI. `tools/tab-list-local.sh`
+and `tools/nav-front-local.sh` compile a `browser-shell` example, `tools/document-webview-local.sh` needs
+the registry copy of the pinned tauri, and `tools/cod-front-local.sh` builds an example in a scratch copy
+under `TMPDIR`; a CI job for them is a change to `.github/workflows/ci.yml`, which is not this lane's to
+make unasked, and the question stands recorded in the previous section.
+
+### The space
+
+`df -B1 --output=source,avail /` in the same command as the 2026-12-19T17:46:24Z stamp reads
+`/dev/nvme0n1p2` with 202,269,896,704 B available, and the repository's git-ignored `target/` reads 2.3 GB
+after the four gates' compiles, the same figure it read before them at 17:38:23Z; the drive's source
+device reads `/dev/sda1` and was read and not written. The four gates' own scratch went to `/tmp` under
+their own `mktemp` directories, which each script removes.
