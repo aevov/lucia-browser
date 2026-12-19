@@ -370,30 +370,66 @@ the operator's checkout. What a live read needs, recorded rather than done, is a
 starts, a digest the operator carries — which section 3's ruling has them type into the window — and
 an instrument of the shape `tools/qns-live-read.sh` already holds: cells that agree, a count, and a
 finding for the cell that does not, with no hostname printed. Row a13's instrument and section 8's
--table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
--registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
+table are the pattern. Re-read on 2026-12-19T02:08Z: the node listening on `127.0.0.1:47832`
+registers `/qns/records` and no route under `/cod`, so the statement still holds at that stamp.
 -
--The instrument half of that need is built, as of 2026-12-19: `tools/cod-live-read.sh`, run as
--`npm run cod:live`, in the shape `tools/qns-live-read.sh` holds — cells that agree, a count, a finding
--for the cell that does not, and no hostname, cip, domain, address or digest printed. It grades four
--things: that the route answers and how many bytes it sent, that this crate parses what it sent, that
--the byte count the probe read equals the count the fetch wrote, and that a digest pin the caller
--carries is compared against those bytes. Two control cells keep those readings attributed: an
--unregistered path is compared against cell 1's own refusal, so a route that exists and refuses cannot
--be read as an absent route, and the fetched bytes are graded under a pin that is certainly wrong
--before the caller's pin is graded, so a passing pin is not read from an ungraded path. The gateway and
--the operator's digest remain the two needs this repository cannot supply, and a run against a node
--that serves no registry therefore reports the absent-route finding and names the cells it did not
--reach. It is not in `npm run check`, matching `parity:qns:live`.
+The instrument half of that need is built, as of 2026-12-19: `tools/cod-live-read.sh`, run as
+`npm run cod:live`, in the shape `tools/qns-live-read.sh` holds — cells that agree, a count, a finding
+for the cell that does not, and no hostname, cip, domain, address or digest printed. It grades four
+things: that the route answers and how many bytes it sent, that this crate parses what it sent, that
+the byte count the probe read equals the count the fetch wrote, and that a digest pin the caller
+carries is compared against those bytes. Two control cells keep those readings attributed: an
+unregistered path is compared against cell 1's own refusal, so a route that exists and refuses cannot
+be read as an absent route, and the fetched bytes are graded under a pin that is certainly wrong
+before the caller's pin is graded, so a passing pin is not read from an ungraded path. The gateway and
+the operator's digest remain the two needs this repository cannot supply, and a run against a node
+that serves no registry therefore reports the absent-route finding and names the cells it did not
+reach. It is not in `npm run check`, matching `parity:qns:live`.
 -
--The second re-read, on 2026-12-19T17:16Z, is sharper than the first about what the node answers.
--`GET /cod/registry.json` returns 400 with a 66-byte body that names the router's own label for it —
--`not_a_site_path` — and a path certainly not registered returns the same 400 with the same label, so
--the refusal is the absent-route shape rather than a route that exists and refuses. `/cod`, `/cod/`,
--`/cod/registry`, `/cod/registry.jsonx` and `/cod/status` return the same shape, and `/qns/records`
--still returns 200 on the same listener. That is the finding `tools/cod-live-read.sh` reports on this
--host today, and it is a transport finding about the operator's gateway, not a rule this crate
--breaks.
+The second re-read, on 2026-12-19T17:16Z, is sharper than the first about what the node answers.
+`GET /cod/registry.json` returns 400 with a 66-byte body that names the router's own label for it —
+`not_a_site_path` — and a path certainly not registered returns the same 400 with the same label, so
+the refusal is the absent-route shape rather than a route that exists and refuses. `/cod`, `/cod/`,
+`/cod/registry`, `/cod/registry.jsonx` and `/cod/status` return the same shape, and `/qns/records`
+still returns 200 on the same listener. That is the finding `tools/cod-live-read.sh` reports on this
+host today, and it is a transport finding about the operator's gateway, not a rule this crate
+breaks.
+
+The third re-read, on 2026-12-19T18:19Z, changes the live status rather than the instrument: a
+gateway now runs on this host. It is `127.0.0.1:47834`, served by a Node script the operator's
+checkout carries at `tools/cod-gateway.mjs` beside the tool that derives the registry, started and
+enabled as the systemd user unit `cod-gateway.service`. It binds loopback only, answers
+`GET /cod/registry.json` with the document read from disk on every request, answers any other path
+404 and any other method 405, logs no request body and no document path, and sends no digest on the
+wire — the digest a read is verified under is a claim the operator types into the window, so a
+response carrying it would put the operator's release record into every log between here and the
+browser. It does not re-grade the document either: `Registry::from_json` decides whether a document
+is one this crate reads, and a second copy of that rule in the server would be a copy no crate read
+grades, which is the same reason `tools/cod-live-read.sh` applies no authority rule of its own.
+
+Which document it serves was decided by two reads. The version-4 file at the operator's checkout
+root parses under the crate's rules with 17 conductors and ring 17. The file the derive tool names
+as canonical, under `bitcoin-node/q3-perpetual/`, carries `"version": 3` and is refused with
+`unsupported-version`, because `REGISTRY_VERSION` in `crates/cod-client/src/lib.rs` is 4. Serving
+the version-3 file would hand the bundle a document it refuses, so the server defaults to the
+version-4 file and the derive tool's canonical source is stale against this crate. Restating that
+source is the operator's repository's work and not this one's, and it is recorded here because it
+decides what the live read reads.
+
+The first live read against that gateway is in the `WORKLOG.md` row for this increment: five cells
+agree and one is named as not reached — the absent-path control, which the instrument skips once
+cell 1 answers 200 — at exit 0, and the same run with no `COD_PIN` reads four cells agree and two
+not reached, also exit 0. `cargo test -p cod-client --locked --features gateway` reads 36 passed.
+What no read here proves is that `fetch_registry` was called against this gateway: the instrument
+fetches with curl and grades the bytes through `Registry::from_json`, and the crate's own gateway
+tests read a server sending the header shape this one sends, since `parse_headers` refuses any
+status outside 200..300 as `Error::Transport` and honours `content-length`. A conductor resolution
+against the gateway would also need a share key the operator carries, which no file in either
+repository holds.
+
+The standing claim at the head of this section — that nothing serves `/cod/registry.json` over
+loopback on this host — no longer holds at this stamp. The two dated re-reads above are left exactly
+as they are: each was true at its stamp, and each records what was read then.
 
 The rule that refused the operator's document, measured on 2026-12-19 with
 `cargo run -p cod-client --example registry-probe --locked -- <document>` over the document the
@@ -489,7 +525,9 @@ certainly-wrong pin reporting a mismatch, a document carrying `cip-a--b` reporti
 pin cell named as not reached, a `COD_PIN` that is not 64 hex reporting that it is not a digest, and
 no pin at all naming the verification cell as not reached rather than reporting a pass. The live case
 reports the absent-route finding and names the two cells it did not reach. Each run's exit code and
-verdict line are in the `WORKLOG.md` row for this increment.
+verdict line are in the `WORKLOG.md` row for this increment. A third run followed on 2026-12-19
+against the gateway section 7 names: five cells agree, the absent-path control is named as not
+reached because cell 1 answered 200, and the exit code is 0.
 
 ## 9. What landed, and what was read after it
 

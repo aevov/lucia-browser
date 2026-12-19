@@ -1963,3 +1963,90 @@ make unasked, and the question stands recorded in the previous section.
 after the four gates' compiles, the same figure it read before them at 17:38:23Z; the drive's source
 device reads `/dev/sda1` and was read and not written. The four gates' own scratch went to `/tmp` under
 their own `mktemp` directories, which each script removes.
+
+## 2026-12-19 — the gateway the registry is served from, and the first live read against it (task #46)
+
+The owner asked for the gateway section 7 of `docs/cod-integration-plan.md` records this repository
+cannot start, so that the live read has a real document rather than a fixture. It is running now:
+`127.0.0.1:47834`, served by a Node script the operator's checkout carries at `tools/cod-gateway.mjs`
+beside the tool that derives the registry, started and enabled as the systemd user unit
+`cod-gateway.service`. Nothing about it is in this repository: the document is not here, and neither
+the script, the unit nor the document path is a tracked path of this tree.
+
+| What was decided | The read that decided it |
+| --- | --- |
+| the port | `ss -ltnp` reads `127.0.0.1:47832` held by `cr8-client` at pid 1929631, `47833` by `cr8-qproxy` at pid 1655, and `47841` and `47842` by `cr8-client` at pids 1653 and 1654; `47834` through `47840` read free, and `47832` is the listener section 7's 17:16Z re-read found answering `/cod/registry.json` 400 with `not_a_site_path`, so the gateway took 47834 |
+| the interpreter | `command -v node` resolves to an fnm multishell path under `/run/user/1000/`, which belongs to a shell session and not to a service; the fnm default alias resolves to v22.23.5 but is user-managed and moves when the default changes, so the unit names `/usr/bin/node`, which reads v18.19.1 at a system path |
+| the document | `registry-probe` over the version-4 file at the operator's checkout root reads `parse pass`, 17 conductors and ring 17 over 7494 bytes; over the file the derive tool names as canonical it reads `parse fail` with `unsupported-version`, because that file carries `"version": 3` and `REGISTRY_VERSION` in `crates/cod-client/src/lib.rs` is 4 |
+| the names | two candidate names for the script and the unit each carry one entry of the redaction register as a substring, and the pair actually used carries none, so both were renamed before any record named them |
+| the response shape | `crates/cod-client/src/gateway.rs`'s `parse_headers` refuses any status outside 200..300 as `Error::Transport` and honours `content-length`, and the crate's own gateway tests read a server sending `content-length` with `connection: close`; `curl -D` over this gateway reads `200`, `content-type: application/json`, `content-length: 7494`, `cache-control: no-store` and `connection: close`, and `cmp` against the document reads byte-identical |
+
+### What the server does, and what it does not
+
+It binds `127.0.0.1` and no other address, reads the document from disk on every request so a
+re-derive needs no restart, answers any path other than `/cod/registry.json` with 404 and any method
+other than GET with 405, and exits non-zero when the port is held rather than falling back to another
+port. It logs one line per request carrying the time, the method, the requested path, the status and
+the wall time: no request body, no document path and no conductor field. It sends no digest, because
+the digest a read is verified under is a claim the operator types into the window and a response
+carrying it would put the operator's release record into every log between here and the browser. It
+does not re-grade the document either, for the same reason `tools/cod-live-read.sh` applies no
+authority rule of its own: `Registry::from_json` owns that decision, and a second copy of it in the
+server would be a copy no crate read grades.
+
+The request-time reading was proved rather than asserted. A second instance was started on port 47898
+over a scratch copy of the document, served 7494 bytes, the copy was rewritten to 90 bytes, and the
+same instance then served 90 bytes with no restart. The copy and its scratch directory were removed.
+The instance's process identity was read from `/proc/<pid>/cmdline` before it was stopped, because the
+first stop did not take and `ss -ltnp` afterwards still showed it; a second read of the listener table
+now shows 47834 held by the unit's node process alone.
+
+### The first live read
+
+| Run | Verdict as printed | Exit |
+| --- | --- | --- |
+| `COD_GATEWAY=http://127.0.0.1:47834 sh tools/cod-live-read.sh` | PASS cod live read: 4 cell(s) agree with the gateway, and 2 cell(s) not reached and named above | 0 |
+| the same run with `COD_PIN` carrying the document's sha256 | PASS cod live read: 5 cell(s) agree with the gateway, and 1 cell(s) not reached and named above | 0 |
+
+The cell not reached in both runs is the absent-path control, which the instrument skips once cell 1
+answers 200 because there is no refusal to compare; the second run reaches the verification cell and
+reads `pass`. Both logs are at `~/tmp/lucia-cod-gateway-20261219T181921Z/`, host scratch outside the
+repository and reclaimable, and a `grep -c` over each for the digest that was carried reads 0.
+`cargo test -p cod-client --locked --features gateway` prints two `test result:` lines, 36 passed and
+0 passed for the doc-tests, for 36 passed, 0 failed and 0 ignored at exit 0. `node --check` over the
+script and `systemd-analyze --user verify` over the unit each read exit 0; the unit reads active, and
+reads enabled after the enable created the `default.target.wants` symlink.
+
+### A formatting defect found in the plan, repaired line-neutrally
+
+`docs/cod-integration-plan.md` section 7 carried 22 prose lines each beginning with a literal `-` and
+no space, so the two re-read paragraphs appended earlier on 2026-12-19 rendered as a bulleted list in
+which every wrapped line was a separate item. The pattern `^-[^- ]` reads 0 in every other markdown
+file in the tree and reads 5 legitimate `- ` bullets inside the plan, so the strip was scoped to lines
+373 through 396 of that one file. `wc -l` reads 549 before and after, `git diff --numstat` reads 22
+insertions and 22 deletions, and `git show HEAD:` with the same strip applied diffs empty against the
+working file, so no word changed. The repair is recorded here because bytes moved in paragraphs that
+carry dated stamps even though no claim in them moved.
+
+### What no read here proves
+
+No read calls `fetch_registry` against this gateway. The instrument fetches with curl and grades the
+bytes through `Registry::from_json`, so what is proved is that the route answers, that the document
+parses under this crate's rules, that the byte count the fetch wrote equals the count the probe read,
+and that a pin the caller carries is compared against those bytes. The status code and the framing are
+read separately, by `curl -D` over this gateway and by the crate's own gateway tests over a server
+sending the same header shape, but the two were not run as one. A conductor resolution against the
+gateway would also need a share key the operator carries, which no file in either repository holds, so
+no row here resolves one conductor to another.
+
+The digest is published nowhere in this tree, and the operator computes it on this machine over the
+document when they carry it. Two things are owed. The derive tool's canonical source names a
+version-3 file that this crate refuses, and restating it at version 4 is the operator's repository's
+work rather than this one's. And the CI read of this commit is owed to the filing after it.
+
+### The space
+
+`df -B1 --output=source,avail /` at 2026-12-19T18:21:37Z reads `/dev/nvme0n1p2` with 199,932,477,440 B
+available, 468G total and 59% used; the drive's source device reads `/dev/sda1` and was read and not
+written. The repository's git-ignored `target/` reads 2.3G, unchanged by this task, which compiled one
+example that was already built.
