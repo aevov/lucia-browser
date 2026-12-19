@@ -1654,3 +1654,81 @@ hyphen parses and resolves through this crate's own rules. It does not prove tha
 tooling derives such a document, because the tool that derives it is not in this repository. The
 figure 1645 bytes is this run's read of the example's stdout and not a published artifact: `WORKLOG.md`
 row #37 reads 1637 and stays as written, because a dated record is frozen.
+
+## 2026-12-19 — the CI reads of `0cf26a0` and `b975e05` (task #42, continued)
+
+Two runs, for two commits this repository already carries, and one attribution that came out of reading
+them. The section above filed the local reads of the grammar widening and stated that the CI read of
+`0cf26a0` is owed to the next filing. This is that filing. No local gate is re-run here and the widening
+is not restated.
+
+### The two runs
+
+| Run | Commit | Status | Conclusion | Jobs | Not-success | Created | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 50434887618 | `0cf26a0` | completed | success | 11 | 0 | 2026-12-19T02:59:46Z | 2026-12-19T03:04:25Z |
+| 50435073169 | `b975e05` | completed | success | 11 | 0 | 2026-12-19T03:01:24Z | 2026-12-19T03:06:25Z |
+
+Both runs carry the same eleven jobs. Five come from the `rust` job's matrix, one per entry — `default`,
+`io-uring`, `storage`, `cod-gateway` and `engine-with-ring`, each printing its own `fmt`, `lint` and
+`test` — and six are single jobs: `browser shell mutation rows`, `card renderer against the payload`,
+`license boundary`, `one release version`, `what the published documents claim about the tree` and
+`tauri bundle (deb)`. The matrix carries `fail-fast: false`, so one entry failing would not have stopped
+the other four, and a green run means all five read green rather than one being skipped after a failure.
+
+The `bundle` job is the compile read no local instrument in this repository produces, and it is the read
+the standing instruction to avoid local bundle builds points at. Its second run's eleven steps all read
+`success`, counting neither the `Set up job` and `Complete job` wrappers nor the three `Post Run` steps:
+`bundle configuration is graded before the build`, `webkit and bundling packages`, `bundle sources are
+formatted`, `compile the bundle binary`, `bundle the deb`, `report what the binary discloses`,
+`report the artifact` and the four setup and upload steps.
+
+### The artifact, and why the two debs differ in size
+
+Each run uploaded one artifact named `lucia-deb`. Downloaded, they read 2,750,190 B and 2,750,112 B —
+78 B apart, with the earlier commit's deb the larger of the two. A commit between them that changed one
+line of a document cannot have changed the program, so the figure was read to an attribution rather than
+left as a difference.
+
+Both debs were extracted and every file compared by digest:
+
+- the extracted trees are byte-identical over all seven files. `usr/bin/lucia-browser` reads 6,993,568 B
+  with sha256 prefix `657920524e01136b` in both, `usr/lib/Lucia/gstreamer-1.0/libgsttauriasset.so` reads
+  194,696 B with prefix `7e94585bd146e200`, and the four icons and `Lucia.desktop` are equal.
+- the two control archives carry the same seven `md5sums` rows. The sets are equal once one comparator is
+  applied to both sides; the rows sit in a different order in each.
+- `dpkg-deb -c` prints the same paths and the same sizes in both, with the archive entry stamps at 19:04
+  and 19:06 in this host's UTC−8 zone. Those are the two runs' own completion times read as 03:04:25Z and
+  03:06:25Z.
+
+So the 78 B is packaging metadata — entry order and the recorded stamps — and not a source or binary
+change. What follows from it is that a deb's byte total is not a signal that a commit changed the
+program, and a figure quoted from it must be quoted together with the extracted tree's digests.
+
+One figure is deliberately not used. The API's `size_in_bytes` for the same two artifacts reads
+2,739,005 B and 2,739,359 B, which is not the byte total of either downloaded file, and the gap to the
+measured totals is not the same in both cases. No cause for that difference is claimed here; the totals
+above are the ones measured on the downloaded files.
+
+The four reads above are re-takeable with four commands, in this order: `gh run download <run> -D <dir>
+--name lucia-deb` for each run, `dpkg-deb -x` on each deb, `sha256sum` over every file in both extracted
+trees, and `dpkg-deb -e` with `dpkg-deb -c` on each. The scratch is a dated directory under `~/tmp/`,
+outside this repository, holding both debs, both extracted trees, both control archives and the three
+comparison lists. It is not committed, and `.gitignore` covers only `/target` and `/node_modules`, so
+nothing in it can reach a graded tree. The directory is host scratch and may be reclaimed; the commands
+are the record, not the path.
+
+### Space
+
+`df --output=source /mnt/cr8os-data | tail -1` read `/dev/sda1`, and `df -B1 --output=avail` read
+202,838,122,496 B on `/` and 1,398,657,024 B on the drive in the same command as the stamp
+2026-12-19T16:24:12Z. No build ran. The only writes were 5,500,302 B of downloads into the scratch
+directory above and this section; the drive was not written to.
+
+### What is owed, and what is not proved
+
+The read of the commit that carries this section is owed to the filing after it. No live conductor read
+is made by it: the deb was downloaded and extracted, not installed, and section 7 of
+`docs/cod-integration-plan.md` still records that nothing serves `/cod/registry.json` over loopback on
+this host. That the two extracted trees are byte-identical says the second commit did not change the
+program. It does not say the program is correct, and no row in this section grades it.
