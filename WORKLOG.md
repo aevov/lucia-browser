@@ -1522,3 +1522,16 @@ The probe build went to `/tmp` on `/`. `df -B1 --output=avail` read 204,704,608,
 constraint and the build stayed on `/` with no `TMPDIR` export. The script's scratch directory is
 removed by its own `trap` at `tools/qns-live-read.sh:33`, and the three files this section read
 into `/tmp` for the independent count were removed after the read.
+
+### The gate read that came after the push
+
+The paragraph above states that no body printed here carries a register entry, and that was a count
+over my own grep. The tree's cleanliness is proved rather than stated, by a read taken after
+`1ec1837` was pushed: `npm run test:names` exits 0 with 4 rows over this repository and 7 entries
+read from the register in the private checkout. Row 3, `no-confidential-name-in-tracked-paths`,
+grades every tracked path regardless of directory, so this file is inside the set it grades and not
+beside it. The self-test then trips each of the four named rows and no other: `name-list-is-reachable`
+on an unreadable register, `no-machine-path-in-shipped-source` on a machine path,
+`no-confidential-name-in-tracked-paths` on a register entry in a tracked path, and
+`no-name-list-committed-here` on a register copy. This gate is in no CI job and in no local chain,
+which is why the claim it proves had been left as a statement.
